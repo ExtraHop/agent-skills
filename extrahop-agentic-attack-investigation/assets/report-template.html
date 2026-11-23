@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic Attack Investigation</title>
+<style>
+:root{
+  --bg:#0a1322; --bg2:#0e1a2f; --panel:#12203a; --panel2:#172846; --line:#243a5e;
+  --text:#e8eefb; --muted:#93a4c3; --faint:#667a9e;
+  --brand:#3b82f6; --brand2:#22d3c5;
+  --crit:#ff5d73; --warn:#ffb020; --ok:#34d399; --info:#60a5fa; --unk:#8294b5;
+  --A:#a78bfa; --B:#22d3ee; --C:#fb923c; --D:#f43f5e;
+  --radius:12px; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:radial-gradient(1200px 500px at 10% -10%,#16315f55,transparent),var(--bg);color:var(--text);
+  font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px 56px}
+header.top{border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0d1b33,#0a1322)}
+header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:18px;padding-bottom:18px;flex-wrap:wrap}
+.mark{width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,var(--brand),var(--brand2));
+  display:grid;place-items:center;font-weight:800;color:#06101f;letter-spacing:-.5px}
+.brand{display:flex;flex-direction:column;line-height:1.15}
+.brand b{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.brand span{font-size:20px;font-weight:700}
+.spacer{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;
+  font-size:12px;color:var(--muted);background:var(--bg2);max-width:100%;overflow-wrap:anywhere}
+.chip.cls{border-color:#7a3140;color:#ff9aa8;background:#2a1019}
+h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:34px 0 12px;font-weight:700}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,1fr)} .g2{grid-template-columns:1fr 1fr} .g3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:980px){.g4{grid-template-columns:1fr 1fr}.g2,.g3{grid-template-columns:1fr}}
+@media(max-width:560px){.g4{grid-template-columns:1fr}}
+
+/* verdict */
+.verdict{display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center;margin-top:24px;border-width:1px;position:relative;overflow:hidden}
+.verdict::before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:var(--vc,var(--unk))}
+.vbadge{min-width:190px;text-align:center;padding:14px 18px;border-radius:12px;background:color-mix(in srgb,var(--vc) 16%,transparent);
+  border:1px solid color-mix(in srgb,var(--vc) 55%,transparent)}
+.vbadge small{display:block;color:var(--muted);font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.vbadge strong{display:block;font-size:30px;line-height:1.1;color:var(--vc);text-transform:uppercase;letter-spacing:.02em}
+.vbadge em{display:block;font-style:normal;font-size:13px;color:var(--muted);margin-top:4px}
+.verdict p{margin:0 0 10px;font-size:16px}
+.deciding{display:flex;gap:8px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:13px}
+@media(max-width:700px){.verdict{grid-template-columns:1fr}}
+
+/* signal cards */
+.sig{position:relative;padding-top:16px}
+.sig .id{position:absolute;top:-1px;left:-1px;border-radius:12px 0 12px 0;padding:3px 12px;font-weight:800;color:#06101f;background:var(--sc)}
+.sig h3{margin:12px 0 4px;font-size:15px}
+.sig .state{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--unk);display:inline-block}
+.fired .dot{background:var(--crit);box-shadow:0 0 0 4px #ff5d7330}.fired .state{color:var(--crit)}
+.clear .dot{background:var(--ok)}.clear .state{color:var(--ok)}
+.unknown .dot{background:var(--unk)}.unknown .state{color:var(--unk)}
+.sig p{color:var(--muted);font-size:13.5px;margin:8px 0}
+.sig ul{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--text)}
+.sig li{margin:3px 0}
+.sig li .k{font-family:var(--mono);font-size:11px;color:var(--sc);margin-right:6px}
+.bar{height:6px;border-radius:99px;background:#0b1527;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:var(--sc)}
+
+/* timeline */
+.tl{overflow-x:auto}
+.tl svg{min-width:760px;width:100%;height:auto;display:block}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+
+/* stage bars */
+.stage{display:grid;grid-template-columns:150px 1fr 40px;gap:10px;align-items:center;margin:8px 0;font-size:13px}
+.stage .track{height:14px;background:#0b1527;border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.stage .track i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand2))}
+.stage b{text-align:right;font-family:var(--mono)}
+.stage.zero{opacity:.45}
+
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid #1a2d4d;vertical-align:top}
+tr:last-child td{border-bottom:0}
+.mono{font-family:var(--mono);font-size:12.5px}
+.tag{display:inline-block;padding:1px 8px;border-radius:6px;font-size:11px;font-weight:700;margin-right:4px}
+.role-offender{background:#ff5d7326;color:#ff9aa8}.role-victim{background:#ffb02026;color:#ffd07a}
+.role-operator{background:#a78bfa26;color:#c9b8ff}.role-other{background:#60a5fa26;color:#9cc4ff}
+.sdot{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:5px;font-size:11px;font-weight:800;color:#06101f;margin-right:3px}
+
+/* coverage */
+.cov{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #1a2d4d}
+.cov:last-child{border-bottom:0}
+.pill{flex:none;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:6px;padding:2px 8px;margin-top:2px}
+.s-ok{background:#34d39922;color:var(--ok)}.s-failed{background:#ff5d7322;color:var(--crit)}.s-skipped,.s-partial{background:#ffb02022;color:var(--warn)}
+.cov b{display:block}.cov span{color:var(--muted);font-size:13px}
+
+/* actions */
+ol.actions{margin:0;padding:0;list-style:none;counter-reset:a}
+ol.actions li{counter-increment:a;display:grid;grid-template-columns:34px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid #1a2d4d}
+ol.actions li:last-child{border-bottom:0}
+ol.actions li::before{content:counter(a);display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--panel2);color:var(--brand2);font-weight:800}
+.prio{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-right:8px}
+.p-high{color:var(--crit)}.p-medium{color:var(--warn)}.p-low{color:var(--info)}
+
+/* eql */
+.q{margin:0 0 14px}
+.q h4{margin:0 0 6px;font-size:14px}
+.q .code{position:relative;background:#081022;border:1px solid var(--line);border-radius:10px;padding:12px 74px 12px 12px;font-family:var(--mono);font-size:12.5px;white-space:pre-wrap;word-break:break-word;color:#cfe0ff}
+.q button{position:absolute;top:8px;right:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer}
+.q button:hover{border-color:var(--brand)}
+.q p{margin:6px 0 0;color:var(--muted);font-size:13px}
+.empty{color:var(--faint);font-style:italic;font-size:13px}
+.note{color:var(--muted);font-size:13px;margin:0 0 12px}
+footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);color:var(--faint);font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media print{
+  :root{--bg:#fff;--bg2:#f4f6fb;--panel:#fff;--panel2:#eef2fa;--line:#cfd8ea;--text:#0b1527;--muted:#475a7c;--faint:#6b7c9c}
+  body{background:#fff}header.top{background:#fff}.q button{display:none}.card{break-inside:avoid}
+  .q .code{background:#f4f6fb;color:#0b1527}
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <!-- Logo slot: add your approved ExtraHop logo here if desired; the mark below is a neutral placeholder. -->
+  <div class="mark" aria-hidden="true">EH</div>
+  <div class="brand"><b id="org">ExtraHop Threat Research</b><span>Agentic Attack Investigation</span></div>
+  <div class="spacer"></div>
+  <span class="chip cls" id="cls"></span>
+</div></header>
+
+<main class="wrap" id="app"></main>
+
+<script type="application/json" id="report-data">/*__REPORT_JSON__*/null</script>
+<script>
+(function(){
+"use strict";
+var R = JSON.parse(document.getElementById("report-data").textContent || "null");
+var app = document.getElementById("app");
+if(!R){ app.innerHTML = '<p class="empty">No report data embedded.</p>'; return; }
+
+function el(tag, attrs, kids){
+  var n = document.createElement(tag);
+  if(attrs) for(var k in attrs){
+    if(k==="text") n.textContent = attrs[k];
+    else if(k==="class") n.className = attrs[k];
+    else if(k==="style") n.setAttribute("style", attrs[k]);
+    else n.setAttribute(k, attrs[k]);
+  }
+  (kids||[]).forEach(function(c){ if(c==null) return; n.appendChild(typeof c==="string"?document.createTextNode(c):c); });
+  return n;
+}
+function sec(title, body){ app.appendChild(el("h2",{text:title})); app.appendChild(body); }
+function fmt(t){ if(!t) return ""; var d=new Date(t); return isNaN(d)?String(t):d.toISOString().replace("T"," ").replace(/\.\d+Z$/," UTC").replace(/Z$/," UTC"); }
+var SIGCOL={A:"#a78bfa",B:"#22d3ee",C:"#fb923c",D:"#f43f5e"};
+var VCOL={confirmed:"#ff5d73",likely:"#fb923c",tooling_present:"#a78bfa",suspicious:"#ffb020",no_activity_found:"#4fd1c5",inconclusive:"#8294b5",benign:"#34d399",authorized:"#34d399"};
+
+var m = R.meta||{};
+document.title = (m.title||"Agentic Attack Investigation");
+if(m.org) document.getElementById("org").textContent = m.org;
+var cls = document.getElementById("cls"); if(m.classification){ cls.textContent=m.classification; } else { cls.style.display="none"; }
+
+/* meta chips */
+var chips = el("div",{style:"display:flex;gap:8px;flex-wrap:wrap;margin-top:22px"});
+[["Generated",fmt(m.generated_at)],["Window",(m.window&&m.window.from?fmt(m.window.from)+" → "+fmt(m.window.to):"")],
+ ["Platform",[m.platform,m.version].filter(Boolean).join(" ")],["Trigger",m.trigger]].forEach(function(p){
+  if(p[1]) chips.appendChild(el("span",{class:"chip",text:p[0]+": "+p[1]}));
+});
+app.appendChild(chips);
+
+/* verdict */
+var V = R.verdict||{label:"inconclusive"};
+var vl = String(V.label||"inconclusive").toLowerCase();
+var VLAB={tooling_present:"Tooling present",no_activity_found:"No agentic activity found"}, VSUB={tooling_present:"No attack chain observed",no_activity_found:"Weak items noted"};
+var vc = VCOL[vl]||"#8294b5";
+var vcard = el("div",{class:"card verdict",style:"--vc:"+vc},[
+  el("div",{class:"vbadge"},[el("small",{text:"Verdict"}),el("strong",{text:VLAB[vl]||vl}),el("em",{text:[VSUB[vl],V.confidence?("Confidence: "+V.confidence):""].filter(Boolean).join(" · ")})]),
+  el("div",null,[
+    el("p",{text:V.summary||""}),
+    el("div",{class:"deciding"},[el("span",{text:"Deciding signals:"})].concat((V.deciding_signals||[]).map(function(s){
+      return el("span",{class:"sdot",style:"background:"+(SIGCOL[s]||"#8294b5"),text:s});
+    })).concat(V.deciding_signals&&V.deciding_signals.length?[]:[el("span",{class:"empty",text:"none"})]))
+  ])
+]);
+app.appendChild(vcard);
+
+/* signals */
+var NAMES={A:"Agent infrastructure",B:"LLM API egress",C:"Machine-speed kill chain",D:"Impact"};
+var sigGrid = el("div",{class:"grid g4"});
+["A","B","C","D"].forEach(function(id){
+  var s = (R.signals||[]).filter(function(x){return x.id===id;})[0] || {id:id,fired:null};
+  var st = s.fired===true?"fired":(s.fired===false?"clear":"unknown");
+  var label = st==="fired"?"Fired":(st==="clear"?"Not observed":"Not assessed");
+  var pct = st==="fired"?(s.strength==="weak"?40:(s.strength==="strong"?100:70)):0;
+  var card = el("div",{class:"card sig "+st,style:"--sc:"+SIGCOL[id]},[
+    el("div",{class:"id",text:id}),
+    el("h3",{text:s.name||NAMES[id]}),
+    el("div",{class:"state"},[el("i",{class:"dot"}),el("span",{text:label+(st==="fired"&&s.strength?" · "+s.strength:"")})]),
+    el("p",{text:s.summary||""}),
+    el("div",{class:"bar"},[el("i",{style:"width:"+pct+"%"})])
+  ]);
+  if(s.evidence&&s.evidence.length){
+    var ul = el("ul");
+    s.evidence.slice(0,8).forEach(function(e){ ul.appendChild(el("li",null,[el("span",{class:"k",text:e.kind||""}),document.createTextNode(e.text||"")])); });
+    if(s.evidence.length>8) ul.appendChild(el("li",{class:"empty",text:"+"+(s.evidence.length-8)+" more in the evidence tables"}));
+    card.appendChild(ul);
+  }
+  sigGrid.appendChild(card);
+});
+sec("Signals", sigGrid);
+
+/* timeline */
+var T = (R.timeline||[]).filter(function(e){return e.time && !isNaN(new Date(e.time));}).sort(function(a,b){return new Date(a.time)-new Date(b.time);});
+if(T.length){
+  var t0=new Date(T[0].time).getTime(), t1=new Date(T[T.length-1].time).getTime(); if(t1===t0) t1=t0+60000;
+  var W=1100,H=250,L=70,Rr=20,Tp=18,B=40, lanes=["A","B","C","D"], laneH=(H-Tp-B)/lanes.length;
+  var NS="http://www.w3.org/2000/svg";
+  function s(tag,at,txt){var n=document.createElementNS(NS,tag);for(var k in at)n.setAttribute(k,at[k]);if(txt!=null)n.textContent=txt;return n;}
+  var svg=s("svg",{viewBox:"0 0 "+W+" "+H,role:"img","aria-label":"Event timeline by signal"});
+  lanes.forEach(function(l,i){
+    var y=Tp+i*laneH;
+    svg.appendChild(s("rect",{x:L,y:y+2,width:W-L-Rr,height:laneH-4,rx:6,fill:SIGCOL[l],"fill-opacity":".07"}));
+    svg.appendChild(s("text",{x:L-12,y:y+laneH/2+5,"text-anchor":"end",fill:SIGCOL[l],"font-weight":"800","font-size":"15"},l));
+  });
+  for(var i=0;i<=5;i++){
+    var x=L+(W-L-Rr)*i/5, tt=new Date(t0+(t1-t0)*i/5);
+    svg.appendChild(s("line",{x1:x,x2:x,y1:Tp,y2:H-B+6,stroke:"#243a5e","stroke-dasharray":"3 4"}));
+    svg.appendChild(s("text",{x:x,y:H-B+22,"text-anchor":i===5?"end":(i===0?"start":"middle"),fill:"#93a4c3","font-size":"11"},tt.toISOString().slice(5,16).replace("T"," ")+" UTC"));
+  }
+  var jitter={};
+  T.forEach(function(e){
+    var lane=Math.max(0,lanes.indexOf(e.signal)); var x=L+(W-L-Rr)*(new Date(e.time).getTime()-t0)/(t1-t0);
+    var key=lane+":"+Math.round(x/10); jitter[key]=(jitter[key]||0)+1; var j=(jitter[key]-1)%3;
+    var y=Tp+lane*laneH+laneH/2+(j-1)*11;
+    var g=s("g",{});
+    g.appendChild(s("circle",{cx:x,cy:y,r:6,fill:SIGCOL[e.signal]||"#8294b5",stroke:"#0a1322","stroke-width":2}));
+    g.appendChild(s("title",{},fmt(e.time)+" · "+(e.label||"")+(e.host?" · "+e.host:"")+(e.detection_id?" · det "+e.detection_id:"")));
+    svg.appendChild(g);
+  });
+  var tl=el("div",{class:"card tl"},[el("div",{class:"legend"},["A","B","C","D"].map(function(l){
+    return el("span",null,[el("i",{style:"background:"+SIGCOL[l]}),document.createTextNode(l+" · "+NAMES[l])]);
+  }))]);
+  tl.appendChild(svg);
+  sec("Timeline ("+T.length+" events)", tl);
+}
+
+/* stages */
+if(R.stages&&R.stages.length){
+  var mx=Math.max.apply(null,R.stages.map(function(x){return x.count||0;}).concat([1]));
+  var sc=el("div",{class:"card"},[el("p",{class:"note",text:"Distinct detections per kill-chain stage. Breadth across stages, not volume in one, is what separates an agent chain from a single-purpose scan."})]);
+  R.stages.forEach(function(x){
+    sc.appendChild(el("div",{class:"stage"+(x.count?"":" zero")},[el("span",{text:x.name}),el("div",{class:"track"},[el("i",{style:"width:"+Math.round(100*(x.count||0)/mx)+"%"})]),el("b",{text:String(x.count||0)})]));
+  });
+  sec("Kill-chain coverage", sc);
+}
+
+/* hosts */
+if(R.hosts&&R.hosts.length){
+  var tb=el("table");
+  tb.appendChild(el("thead",null,[el("tr",null,["Host","Role","Signals","First seen","Last seen","Notes"].map(function(h){return el("th",{text:h});}))]));
+  var body=el("tbody");
+  R.hosts.forEach(function(h){
+    var role=String(h.role||"other").toLowerCase();
+    body.appendChild(el("tr",null,[
+      el("td",null,[el("div",{class:"mono",text:h.ip||""}),el("div",{class:"note",style:"margin:0",text:h.hostname||""})]),
+      el("td",null,[el("span",{class:"tag role-"+(["offender","victim","operator"].indexOf(role)>=0?role:"other"),text:role})]),
+      el("td",null,(h.signals||[]).map(function(x){return el("span",{class:"sdot",style:"background:"+(SIGCOL[x]||"#8294b5"),text:x});})),
+      el("td",{class:"mono",text:fmt(h.first_seen)}),el("td",{class:"mono",text:fmt(h.last_seen)}),el("td",{text:h.note||""})
+    ]));
+  });
+  tb.appendChild(body); sec("Affected hosts", el("div",{class:"card",style:"overflow-x:auto"},[tb]));
+}
+
+/* llm egress */
+if(R.llm_egress&&R.llm_egress.length){
+  var mxe=Math.max.apply(null,R.llm_egress.map(function(x){return x.count||0;}).concat([1]));
+  var eg=el("div",{class:"card"},[el("p",{class:"note",text:"Clients contacting LLM provider hosts in the window. Judge against the organization's allowed list."})]);
+  R.llm_egress.forEach(function(x){
+    eg.appendChild(el("div",{class:"stage"},[el("span",{class:"mono",text:x.client||""}),el("div",{class:"track"},[el("i",{style:"width:"+Math.round(100*(x.count||0)/mxe)+"%;background:linear-gradient(90deg,#22d3ee,#3b82f6)"})]),el("b",{text:String(x.count||0)})]));
+    if(x.hosts) eg.appendChild(el("div",{class:"note",style:"margin:-4px 0 6px 160px",text:Array.isArray(x.hosts)?x.hosts.join(", "):String(x.hosts)}));
+  });
+  sec("LLM API egress", eg);
+}
+
+/* detections */
+if(R.detections&&R.detections.length){
+  var dt=el("table");
+  dt.appendChild(el("thead",null,[el("tr",null,["Time","Detection","Offender → Victim","Risk","ID"].map(function(h){return el("th",{text:h});}))]));
+  var db=el("tbody");
+  R.detections.forEach(function(d){
+    db.appendChild(el("tr",null,[el("td",{class:"mono",text:fmt(d.time)}),
+      el("td",null,[el("div",{text:d.title||""}),el("div",{class:"mono note",style:"margin:0",text:d.type||""})]),
+      el("td",{class:"mono",text:(d.offender||"?")+" → "+(d.victim||"?")}),
+      el("td",{text:d.risk!=null?String(d.risk):""}),el("td",{class:"mono",text:d.id!=null?String(d.id):""})]));
+  });
+  dt.appendChild(db); sec("Detections reviewed", el("div",{class:"card",style:"overflow-x:auto"},[dt]));
+}
+
+/* coverage + gaps */
+var covgrid=el("div",{class:"grid g2"});
+var cov=el("div",{class:"card"});
+(R.coverage||[]).forEach(function(c){
+  var st=String(c.status||"skipped").toLowerCase();
+  cov.appendChild(el("div",{class:"cov"},[el("span",{class:"pill s-"+st,text:st}),el("div",null,[el("b",{text:c.capability||""}),el("span",{text:c.detail||""})])]));
+});
+if(!(R.coverage||[]).length) cov.appendChild(el("p",{class:"empty",text:"No coverage information recorded."}));
+var gaps=el("div",{class:"card"});
+(R.gaps||[]).forEach(function(g){ gaps.appendChild(el("div",{class:"cov"},[el("span",{class:"pill s-partial",text:"gap"}),el("div",null,[el("span",{text:g})])])); });
+if(!(R.gaps||[]).length) gaps.appendChild(el("p",{class:"empty",text:"No gaps recorded."}));
+covgrid.appendChild(el("div",null,[el("h2",{text:"Coverage",style:"margin-top:0"}),cov]));
+covgrid.appendChild(el("div",null,[el("h2",{text:"Gaps and limits",style:"margin-top:0"}),gaps]));
+app.appendChild(el("div",{style:"margin-top:34px"},[covgrid]));
+
+/* actions */
+if(R.actions&&R.actions.length){
+  var ol=el("ol",{class:"actions"});
+  R.actions.forEach(function(a){
+    var p=String(a.priority||"").toLowerCase();
+    ol.appendChild(el("li",null,[el("div",null,[p?el("span",{class:"prio p-"+p,text:p}):null,document.createTextNode(a.text||"")])]));
+  });
+  sec("Recommended actions", el("div",{class:"card"},[ol]));
+}
+
+/* EQL for UI */
+if(R.eql_for_ui&&R.eql_for_ui.length){
+  var qs=el("div",{class:"card"},[el("p",{class:"note",text:"Records could not be queried by API. Run these in Records search for the window above and paste the results back."})]);
+  R.eql_for_ui.forEach(function(q){
+    var code=el("div",{class:"code",text:q.query||""});
+    var btn=el("button",{type:"button",text:"Copy"});
+    btn.addEventListener("click",function(){
+      var done=function(){btn.textContent="Copied";setTimeout(function(){btn.textContent="Copy";},1200);};
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(q.query||"").then(done,function(){});}
+      else{var ta=el("textarea",{style:"position:fixed;opacity:0"});ta.value=q.query||"";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){}document.body.removeChild(ta);}
+    });
+    code.appendChild(btn);
+    qs.appendChild(el("div",{class:"q"},[el("h4",{text:q.title||""}),code,q.meaning?el("p",{text:q.meaning}):null]));
+  });
+  sec("EQL to run in the UI", qs);
+}
+
+app.appendChild(el("footer",null,[el("span",{text:(m.footer||"Generated by the extrahop-agentic-attack-investigation skill. Findings are evidence-based, not proof of attribution.")}),el("span",{text:fmt(m.generated_at)})]));
+})();
+</script>
+</body>
+</html>

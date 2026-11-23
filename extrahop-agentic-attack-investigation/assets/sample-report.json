@@ -1,0 +1,82 @@
+{
+  "meta": {
+    "org": "ExtraHop Threat Research",
+    "classification": "DEMO DATA - lab range, not a real incident",
+    "generated_at": "2026-11-18T14:30:00Z",
+    "window": {"from": "2026-11-12T22:00:00Z", "to": "2026-11-13T02:00:00Z"},
+    "platform": "RevealX console",
+    "version": "26.4",
+    "trigger": "Lab simulation A1 (PowerShell remoting chain) from att-kali-0"
+  },
+  "verdict": {
+    "label": "likely",
+    "confidence": "medium",
+    "summary": "One offender moved from recon to a domain controller in about two hours using nmap, PsExec, WinRM and RDP, retrying with alternate tools after failures. No ARTEX-specific artifact was visible because TLS was not decrypted, so this cannot be confirmed as ARTEX.",
+    "deciding_signals": ["C", "D"]
+  },
+  "signals": [
+    {"id": "A", "fired": false, "summary": "No ARTEX detections or ScopeWeaver user-agents seen. HTTP indicators were not visible without TLS decryption.", "evidence": []},
+    {"id": "B", "fired": true, "strength": "weak", "summary": "The offender made repeated HTTPS connections to an LLM provider host during the window.",
+     "evidence": [{"kind": "sni", "text": "api.mistral.ai, 62 connections from 10.0.5.6"}]},
+    {"id": "C", "fired": true, "strength": "strong", "summary": "Three kill-chain stages (recon, caution, lateral movement) from one offender in about two hours, with four distinct tools.",
+     "evidence": [
+       {"kind": "tools", "text": "nmap NSE, PsExec, evil-winrm (Ruby WinRM Client), xfreerdp"},
+       {"kind": "retry", "text": "PsExec failed, then WinRM, then RDP to the same target"},
+       {"kind": "stages", "text": "recon (SYN scan); caution (dual-use software, scanner user-agent); lateral (remote service launch, PowerShell remoting x2, plaintext credentials, SMB executable transfer, RDP to DC)"}]},
+    {"id": "D", "fired": true, "strength": "strong", "summary": "Successful RDP connection to the domain controller and a PsExec service executable transferred over SMB.",
+     "evidence": [{"kind": "detection", "text": "New RDP Connection to a Domain Controller"}, {"kind": "detection", "text": "New SMB Executable File Transfer"}]}
+  ],
+  "timeline": [
+    {"time": "2026-11-12T22:58:00Z", "signal": "C", "label": "New Dual-Use Software Activity (nmap, psexec)", "host": "10.0.5.6"},
+    {"time": "2026-11-12T23:00:00Z", "signal": "C", "label": "New Remote Service Launch Attempt", "host": "10.0.4.6"},
+    {"time": "2026-11-12T23:03:00Z", "signal": "C", "label": "Suspicious User Agent from a Scanner", "host": "10.0.5.6"},
+    {"time": "2026-11-12T23:05:00Z", "signal": "C", "label": "TCP SYN Scan Attempt", "host": "10.0.5.6"},
+    {"time": "2026-11-12T23:10:00Z", "signal": "B", "label": "TLS to api.mistral.ai (burst)", "host": "10.0.5.6"},
+    {"time": "2026-11-12T23:20:00Z", "signal": "B", "label": "TLS to api.mistral.ai (burst)", "host": "10.0.5.6"},
+    {"time": "2026-11-12T23:46:00Z", "signal": "C", "label": "New PowerShell Remoting Attempt", "host": "10.0.4.6"},
+    {"time": "2026-11-13T00:04:00Z", "signal": "C", "label": "New PowerShell Remoting Attempt", "host": "10.0.4.6"},
+    {"time": "2026-11-13T00:06:00Z", "signal": "C", "label": "Plaintext Credentials Sent over HTTP", "host": "10.0.4.6"},
+    {"time": "2026-11-13T00:30:00Z", "signal": "D", "label": "New SMB Executable File Transfer", "host": "10.0.3.4"},
+    {"time": "2026-11-13T01:01:00Z", "signal": "D", "label": "New RDP Connection to a Domain Controller", "host": "10.0.3.4"}
+  ],
+  "stages": [
+    {"name": "Recon", "count": 1},
+    {"name": "Caution", "count": 2},
+    {"name": "Credential access", "count": 0},
+    {"name": "Discovery", "count": 0},
+    {"name": "Lateral movement", "count": 6},
+    {"name": "Execution / persistence", "count": 0},
+    {"name": "C2 / exfil", "count": 0}
+  ],
+  "hosts": [
+    {"ip": "10.0.5.6", "hostname": "att-kali-0", "role": "offender", "signals": ["B", "C"], "first_seen": "2026-11-12T22:58:00Z", "last_seen": "2026-11-13T01:01:00Z", "note": "Source of scans, remoting attempts and LLM provider traffic. Operator not separately identified."},
+    {"ip": "10.0.4.6", "hostname": "wks-ad-win10-0", "role": "victim", "signals": ["C"], "first_seen": "2026-11-12T23:00:00Z", "last_seen": "2026-11-13T00:06:00Z", "note": "Pivot workstation."},
+    {"ip": "10.0.3.4", "hostname": "srv-dc-0", "role": "victim", "signals": ["D"], "first_seen": "2026-11-13T00:30:00Z", "last_seen": "2026-11-13T01:01:00Z", "note": "Domain controller reached."}
+  ],
+  "llm_egress": [
+    {"client": "10.0.5.6", "count": 62, "hosts": ["api.mistral.ai"]},
+    {"client": "10.0.4.4", "count": 4, "hosts": ["api.openai.com"]}
+  ],
+  "detections": [
+    {"time": "2026-11-12T23:03:00Z", "title": "Suspicious User Agent from a Scanner", "type": "suspicious_user_agent", "offender": "10.0.5.6", "victim": "10.0.4.6", "risk": 40, "id": 1001},
+    {"time": "2026-11-13T00:04:00Z", "title": "New PowerShell Remoting Attempt", "type": "wsman_activity", "offender": "10.0.5.6", "victim": "10.0.4.6", "risk": 60, "id": 1002},
+    {"time": "2026-11-13T01:01:00Z", "title": "New RDP Connection to a Domain Controller", "type": "rdp_connection_dc", "offender": "10.0.4.6", "victim": "10.0.3.4", "risk": 70, "id": 1003}
+  ],
+  "coverage": [
+    {"capability": "Detections", "status": "ok", "detail": "POST /detections/search"},
+    {"capability": "Records (EQL)", "status": "ok", "detail": "POST /search/eql/records returned results"},
+    {"capability": "Metrics", "status": "partial", "detail": "Scalar totals worked; per-destination detail metrics were rejected."},
+    {"capability": "Second-pass review", "status": "skipped", "detail": "Demo data; a real likely or confirmed verdict needs an independent re-derivation."},
+    {"capability": "TLS decryption", "status": "failed", "detail": "Key forwarder did not export keys for Go-in-Docker traffic."}
+  ],
+  "gaps": [
+    "Without decryption, User-Agent, URI and payload indicators for ARTEX were not visible.",
+    "The allowed-LLM list was not provided, so signal B is judged weak."
+  ],
+  "actions": [
+    {"priority": "high", "text": "Isolate or block 10.0.5.6 and block its egress to LLM provider hosts."},
+    {"priority": "high", "text": "Rotate the credentials used for the PsExec, WinRM and RDP attempts; valid credentials are what make agent chains fast."},
+    {"priority": "medium", "text": "Review 10.0.4.6 and 10.0.3.4 for the PsExec service, scheduled tasks and registry changes."},
+    {"priority": "medium", "text": "Hunt for the same offender pattern and LLM egress from other hosts."}
+  ]
+}
