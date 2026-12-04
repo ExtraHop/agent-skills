@@ -74,7 +74,7 @@ This collection grows over time; the table below is a sample of what's available
 | `extrahop-health-check` | Run role-aware network and service health checks: root-cause slow apps, auth failures, DNS/HTTP/Kerberos/LDAP/SMB/database issues, and overall infrastructure health |
 | `extrahop-app-discovery` | Discover and map enterprise applications from network traffic: trace app tiers, backend pools behind a VIP, and shadow IT, with device-group and tagging recommendations |
 | `extrahop-rest-api` | Generate Python (`requests`) code for RevealX 360 REST API endpoints not covered by the MCP Server: alerts, triggers, dashboards, watchlists, custom devices, and more |
-| `extrahop-pqc-tls-readiness` | Inventory internal TLS servers (and optionally clients) and assess Post-Quantum Cryptography (PQC) key exchange readiness: which servers and clients were observed using PQC, unique PQC vs. non-PQC client counts, and which named groups (ML-KEM vs. Kyber) were used, as CSV or a self-contained HTML report |
+| `extrahop-pqc-tls-readiness` | Assess TLS, SSH and QUIC key exchange by internal server device, internal client device and internal IP. Export CSV inventories or a self-contained HTML dashboard. |
 
 > **Note:** `extrahop-rest-api` and `extrahop-pqc-tls-readiness` have RevealX 26.3 dependencies and release July 2026.
 
@@ -137,12 +137,19 @@ Add these IPs to a watchlist
 
 ### PQC TLS Readiness (`extrahop-pqc-tls-readiness`)
 
-Inventory internal TLS servers and assess Post-Quantum Cryptography (PQC) key exchange readiness from RevealX metrics. Reports whether a PQC key exchange was *observed* on each server in the window (observation, not a capability claim: no PQC seen doesn't prove a server can't do it), counts unique clients that used PQC vs. non-PQC key exchanges, and can optionally break down *which* named groups were used (standardized ML-KEM vs. pre-standard Kyber) and assess the client side, which of your own endpoints were observed initiating PQC. Output is a per-device CSV or a self-contained, print-ready HTML report built from a bundled brandable template; official ExtraHop branding is an optional add-on (`extrahop-artifacts`), available on request but not required. Read-only and metrics-first: it filters out external devices and aggregates each device's per-sensor copies by `extrahop_id` so counts reflect real internal hosts. Requires RevealX 26.3, where the `post_quantum_kex` metric is available.
+Use RevealX metrics to inventory internal server and client devices running TLS, SSH or
+QUIC. A shorter record sample shows which internal IPs used each protocol and what key
+exchange evidence was visible. Download the inventories from the HTML dashboard.
+
+Full TLS readiness reports compare observed groups, suites and signatures with
+the CNSA 2.0 TLS profile in their own section. Request a per-service comparison for more detail. The mapping works offline.
+[RevealX field mapping and NSA guidance](extrahop-pqc-tls-readiness/reference/cnsa2.md)
 
 Try it with:
 
 ```
-Assess our post-quantum TLS readiness
+Assess post-quantum key exchange for TLS, SSH and QUIC on our internal network
+Which of our TLS services have negotiated CNSA 2.0 algorithms, and what evidence is missing?
 Which servers haven't negotiated PQC yet?
 Which of my clients were observed initiating PQC key exchange?
 Generate a PQC readiness report as HTML

@@ -1,323 +1,266 @@
-# Output — formats, specs, and the narrative
+# Report the readiness inventory
 
-**Contents:** the four-tier key-agreement framing (below) · format precedence · CSV spec
-and canonical record model · HTML spec, token list and two-stage fill · the written
-narrative.
+Use observed names, addresses, session counts and scope throughout. Report key
+agreement, authentication and protocol version separately. Preserve mixed observations
+and identify any evidence that was unavailable.
 
-Populate every field **only** from collected data. Never fabricate a device, IP, count,
-group name, percentage or URL.
+## Format
 
-The framing rule from `SKILL.md` governs every sentence here: **"PQC observed" / "no PQC
-observed"**, never "PQC-ready / not ready" or "capable / incapable". Four tiers on the
-**key-agreement axis**, in descending confidence:
+Deliver the requested formats. For a general report, use the standard endpoint report
+and its three CSV files. For CSV-only delivery, return the same three inventories.
+For PDF, build the HTML, render it with a headless browser or
+WeasyPrint, and deliver both files. If rendering is unavailable, deliver the print-ready
+HTML and identify the missing PDF.
 
-1. **PQC observed, standardized** — firm positive on key agreement. ML-KEM (FIPS 203).
-   **This proves the key-agreement axis only** — the same host may still authenticate with
-   an RSA/ECDSA certificate or serve obsolete protocol versions, both of which the skill
-   requires you to report. Say **"standardized PQC key agreement observed,"** not "done":
-   "done" declares the whole migration finished on the strength of one axis.
-2. **PQC observed, pre-standard** — Kyber-768-draft. A positive *and* an open work item:
-   the codepoint is being retired, so this host migrates again.
-3. **Advertised PQC, classical negotiated** (Step 5) — a strong signal, not a proven
-   refusal: `supported_groups` is an advertisement, not a key share (RFC 8446 §4.2.8), so
-   this is "client advertised PQC support, classical was negotiated," a remediation
-   *candidate* to confirm out of band. TLS 1.2 sessions never belong here (tier 4/floor).
-4. **No PQC observed** — inconclusive; a candidate to investigate, not a gap.
+## Standard endpoint report
 
-Never collapse 3 into 4, never promote 4 to 3, and **never merge 1 and 2** — see below.
+Write the internal server devices, internal client devices and internal IPs to three
+CSV files. In each, use the protocol labels `TLS` (TLS over TCP), `SSH` and `QUIC`.
+Include rows for every observed member of the scoped population, including positive
+activity with unresolved key exchange.
 
-> **These tiers describe the key-agreement axis, and a host can occupy more than one state
-> at once.** A device can negotiate both ML-KEM and draft-Kyber (with different clients),
-> or negotiate PQC for one client/SNI and classical for another; and key agreement is
-> independent of the authentication and protocol-floor axes. A single `pqc_status` value
-> cannot carry that — see the CSV note on `pqc_status` below for how to avoid letting one
-> positive observation suppress a migration item on another axis.
+| File | Row key | Evidence |
+|---|---|---|
+| `internal_server_devices.csv` | `protocol, discovery_id` within the server role | Server activity and selected-group evidence on eligible server device OIDs over the metrics window |
+| `internal_client_devices.csv` | `protocol, discovery_id` within the client role | Client activity and selected-group evidence on eligible client device OIDs over the same metrics window |
+| `internal_ips.csv` | `protocol, internal_ip` | Canonical observed address with separate `server_` and `client_` fields for the records window |
 
----
+Device rows carry `device_name`, `ips_at_inventory`, `device_oids`, `sensors`,
+`assessment`, `pqc_evidence`, `mlkem_evidence`, `draft_kyber_evidence`,
+`ntru_prime_evidence`, `classical_evidence` and `named_groups`. Use
+`observed_sessions_lower_bound` for TLS or SSH. On TLS rows, `tls_version_sessions`
+carries the [session counts by version](#tls-13-prerequisite). For QUIC keep
+`quic_connected_observations` and `quic_hello_messages` in their own units.
+Include `metrics_start_utc` and `metrics_end_exclusive_utc`.
 
-## Format precedence
+IP rows carry `records_start_utc` and `records_end_exclusive_utc` for the actual
+IP inventory window. Set
+`server_seen` and `client_seen` independently to `yes` or `no`. For each observed
+role, record the fields below with its `server_` or `client_` prefix.
 
-1. **User named a format** ("CSV", "HTML", "both") → emit that. A **PDF** request means:
-   build the HTML, then render it with an available headless renderer (Chrome
-   `--headless --print-to-pdf`, WeasyPrint) and deliver both paths. If no renderer is
-   available, deliver the HTML and say explicitly it is *print-ready HTML, not a PDF*.
-   **Never claim a PDF was produced when only HTML exists.**
-2. **Interactive, format unstated** → **ask** (CSV / HTML / both).
-3. **Cannot ask** (headless, scheduled, or the user declined to choose) → **CSV.**
+- `records`, `assessment`, `pqc_evidence`, `mlkem_evidence`, `draft_kyber_evidence`,
+  `ntru_prime_evidence` and `classical_evidence`.
+- `records_with_group` and `groups_and_record_counts` for positive observed labels.
+  Use a JSON object mapping each label to its raw open-record count.
+- `sensor_pqc_flag_true`, `sensor_pqc_flag_false` and `sensor_pqc_flag_missing`
+  when the record format supplies a PQC flag. Leave role-specific evidence empty
+  for an unseen role.
 
-CSV is the only default; HTML is never emitted unrequested. Data collection is identical
-either way — only the emit step differs.
+Use `yes` for affirmative PQC evidence, `none observed` for an assessed signal
+with no positive observation and `unknown` for unassessed key exchange. Leave
+inapplicable family fields blank. Retain positive classical and PQC evidence when
+both are observed. For TLS or SSH activity with only absent or unclassified
+KEX evidence and no affirmative PQC signal, write `pqc_evidence=unknown`. A
+positively identified classical selection can support `none observed` for PQC
+within the assessed evidence. For QUIC device metrics with activity and no KEX field, use
+`pqc_evidence=unknown`. Determine QUIC IP evidence from the corresponding opens.
+Use a CSV writer and neutralize untrusted spreadsheet formulas in text cells.
 
----
+Run the bundled renderer from the skill directory.
 
-## CSV
+```sh
+python3 scripts/render_report.py summary.json \
+  --server-devices internal_server_devices.csv \
+  --client-devices internal_client_devices.csv \
+  --ips internal_ips.csv --output report.html
+```
 
-One row per assessed server. Filename `tls_pqc_readiness_<YYYY-MM-DD>.csv`.
+Pass all three endpoint files together. The renderer derives the three primary
+sections from those same files and embeds them for download. A full general report
+adds `--inventory tls_pqc_readiness.csv` for its [TLS migration evidence](#focused-tls-inventory)
+and puts all four downloads in the header. Supply each sensor’s TLS and PQC session
+counts for the same role and window. Use zero for a measured zero and null for a
+missing count. The renderer shows each available share beside that role and lists
+missing totals in Data limits.
+
+For measured devices and record-only listeners separately, report how many showed
+a PQC offer and a classical selection. The denominator includes every endpoint
+whose records established whether this happened. Name up to three measured examples
+with their matching handshake counts. The inventory CSV carries the detailed
+peer, curve and legacy TLS evidence. Include the four `cnsa` components, scope and
+certificate sample in the [summary](#focused-tls-dashboard) for the
+[CNSA 2.0 TLS comparison](cnsa2.md). Focused requests may omit unrelated sections.
+
+The required summary field `scope` is the monitored environment. For example, a
+minimal endpoint summary with a coverage note is
+`{"scope":"Internal production networks","data_limits":"Record retention limited IP coverage to the final two days."}`.
+Replace both values with the actual scope and limits. Optional `title` overrides
+the dashboard title. The `endpoint_windows.metrics` and `endpoint_windows.records` fields take
+`[start_utc, end_exclusive_utc]` ISO timestamps for device metrics and IP records.
+Supply the actual bounds even for a successful empty inventory. Use
+`endpoint_windows.handshakes` for detailed handshake and certificate checks.
+Label any flow or certificate finding from a different sample with its own window.
+
+Use `endpoint_coverage` to describe each population by protocol. The keys are
+`servers`, `clients` and `ips`. Each maps protocol labels to `complete`, `partial`
+or `unavailable`. Complete means that the scoped enumeration finished. A successful
+empty result then yields zero observed identities. Partial data gives an observed
+lower bound. Unavailable has no observed rows. If an entry is omitted the renderer
+uses partial for a populated result and unavailable for an empty one. State which
+sensors, time intervals or KEX fields are missing in `data_limits`. A completely
+enumerated population can still have unresolved key exchange.
+
+Check the distinct identities for each role, each protocol, and any cross-protocol
+totals against the files. A device or address can use several protocols and act in
+both roles. Derive the headline numbers, charts and tables from the inventories.
+Device donuts count distinct devices across protocols. The IP donut counts addresses
+seen as servers, clients or both. Classify each IP independently in each protocol
+and role. A client exchange supplies no evidence about the listener at that address.
+Show how many records name a key exchange group alongside the sampled total.
+Counts of endpoints and group coverage answer different questions. Preserve unknown
+and missing counts when coverage is partial. Use the clickable breakdown for bar
+percentages and QUIC Hello detail. Verify each download against its CSV.
+
+### TLS 1.3 prerequisite
+
+PQC key exchange in TLS requires TLS 1.3. The general report shows how much of the
+TLS traffic and how many devices already use it, for servers and clients.
+
+- On each TLS row of the two device CSVs, write `tls_version_sessions` as a JSON object
+  mapping each observed `version` label to its session count, e.g.
+  `{"TLSv1.2":120,"TLSv1.3":4800}`. Take the counts from the same device OID and
+  window as `observed_sessions_lower_bound`. Leave the cell empty when the device
+  returned no version counts or they do not sum to its sessions.
+- In the summary, `tls_version_sessions` maps `server` and `client` to a list of
+  `{"sensor": name, "versions": {label: sessions}}` from each sensor's activity-group
+  totals. The chart shows the sensor with the most TLS sessions in each role.
+
+The renderer groups devices as TLS 1.3 only, TLS 1.3 and older versions, or no
+TLS 1.3 observed, and counts draft TLS 1.3 labels as TLS 1.3. It lists TLS 1.1 and
+older sessions under the session chart. A server step and a client step each give the
+number of devices with no TLS 1.3 sessions and name the busiest one. They replace the
+TLS 1.3 step derived from the focused inventory. A client can show no TLS 1.3 because
+its servers do not offer it, so the client step follows the server step. Without
+version counts the section is omitted.
+
+## Focused TLS inventory
+
+For detailed TLS migration or service analysis, write one row per assessed server to `tls_pqc_readiness_<YYYY-MM-DD>.csv`. Use the
+actual window in the session column names when it differs from 30 days. If a row is
+supported only by records, identify its source and observation window on the row and
+mark long-window session counters `unavailable`.
 
 | Column | Source |
 |---|---|
-| `ip_address` | `ipaddr4`, else `ipaddr6`, else `display_name` (~15% have no IP) |
+| `ip_address` | `ipaddr4`, else `ipaddr6`, else `display_name` |
 | `device_name` | `display_name` |
-| `sensors_seen` | Names/ids of sensors that saw this host |
-| `total_tls_sessions_30d` | `ssl_server:connected` — **per-sensor max**, not a sum |
-| `total_pqc_sessions_30d` | `ssl_server:post_quantum_kex` — same rule |
-| `has_mlkem_observed` | Canonical boolean — ML-KEM (FIPS 203 primitive) key agreement seen |
-| `has_kyber_draft_observed` | Canonical boolean — pre-standard Kyber-768-draft seen |
-| `has_classical_after_pqc_advert` | Canonical boolean — Step 5: a TLS 1.3 client advertised PQC, classical negotiated |
-| `has_tls13_observed` | Canonical boolean — any TLS 1.3 session seen; `false` ⇒ the "no TLS 1.3 observed" floor |
-| `variant_resolution` | `resolved` / `unresolved` — `unresolved` when `post_quantum_kex > 0` but the group names were empty |
-| `pqc_status` | **Derived** summary of the booleans — the single highest-confidence state: `observed_mlkem` / `observed_kyber_draft` / `observed_variant_unresolved` / `advertised_classical_negotiated` / `none_observed`. See the canonical-model note below |
+| `sensors_seen` | Names/ids of sensors that saw this host. When one sensor supplies the displayed device metrics, identify it in `metric_sensor`. Use `record_sensors` for sensors contributing in-window records. |
+| `inventory_basis` | `measured` for in-scope long-window metric rows, `records_only` for in-scope listeners seen only in records, `unknown_scope` for unresolved locality, or `unmeasured` for other unassessed rows |
+| `total_tls_sessions_30d` | `ssl_server:connected` across sensor copies, using the per-host maximum |
+| `total_pqc_sessions_30d` | `ssl_server:post_quantum_kex` across sensor copies, using the per-host maximum |
+| `has_mlkem_observed` | ML-KEM (FIPS 203 primitive) key agreement seen |
+| `has_kyber_draft_observed` | pre-standard Kyber-768-draft seen |
+| `has_classical_after_pqc_advert` | `true` for an attributable [offer and classical selection](classification.md#advertised-pqc-and-classical-negotiation), `false` for a verified negative in the row's eligible sample, and `unknown` for unassessed offer behavior. |
+| `advertised_classical_peers`, `advertised_classical_handshakes` | Distinct peers and deduplicated handshake observations for that endpoint in the handshake sample. Use `0` for a verified negative and `unknown` when the corresponding count is unavailable. Label positive counts as lower bounds when coverage is partial. |
+| `offer_eligible_opens` | Raw attributable non-aborted TLS 1.3 sensor opens with interpretable offer and selection evidence in the records window. Overlapping sensors can count the same handshake. Use `0` for a verified empty sample and `unknown` when the count is unavailable. |
+| `has_tls13_observed` | any TLS 1.3 session seen |
+| `variant_resolution` | `resolved` / `unresolved` — `unresolved` when `post_quantum_kex > 0` but the variant cannot be identified |
+| `pqc_status` | Derived key-agreement status using the precedence below |
 | `pqc_groups` | Named groups, `;`-separated (`PQC-ECDHE-ML-KEM-768-x25519;…`) |
+| `classical_groups` | Distinct positively observed classical exchanges in the per-server metrics window, `;`-separated (e.g. `ECDHE-x25519;RSA-2048`). Preserve the curve or transport size. Use `none_observed` when available detail identifies none and `unavailable` when group detail is missing or the row is record-only. |
+| `classical_groups_coverage` | `complete`, `partial` or `unavailable` for the server's [negotiated group distribution](metrics.md#what-truncation-does-to-each-number). Partial detail still supports positive observations. |
+| `unidentified_groups` | Distinct unclassified negotiated labels from that distribution, `;`-separated. Use the same missing-data conventions as `classical_groups`. |
 | `tls_versions` | Version breakdown, `;`-separated — flags the TLS-1.2 floor |
 | `unique_clients_pqc_observed` | Distinct client `addr` with a PQC group — **lower bound** |
 | `unique_clients_with_classical_observation` | Distinct client `addr` observed with a classical group — **lower bound** |
 
-**Column names carry the semantics deliberately.** `unique_clients_pqc_observed` cannot be
-mistaken for a census the way `unique_clients_pqc` can. Both client columns are top-N
-lower bounds (`reference/metrics.md`) — prefix with `>=` or add a documented note; emit
-`unavailable` only when you cannot even bound them.
-
-> **The classical client column counts *observations*, never a set difference.** Derive it
-> directly from the classical partition of the single `key_agreement` tset (Step 6) — the
-> distinct `addr` values seen with a classical group. **Do not compute it as
-> `all_clients − pqc_clients`**: because a client's PQC tuple can be dropped by top-N
-> storage while its classical tuple survives, a set difference falsely counts a PQC client
-> as classical-only, and the value can be too high *or* too low — so it is not a bound in
-> either direction. Named `unique_clients_with_classical_observation`, the direct count is a
-> genuine lower bound (a client seen with classical was seen with classical). Never publish
-> a set-difference count as a floor, and never label a client "classical-only" from top-N
-> data — the word "only" is a completeness claim the datastore cannot support.
-
-**Resolve state once, into the canonical booleans above; project everything else from
-them.** The underlying states are **not mutually exclusive**: a host can negotiate ML-KEM
-with one client and Kyber-draft with another, or PQC for one SNI/client and classical for
-the next, and key agreement is independent of the auth and protocol-floor axes. A lone
-status column silently drops the secondary state — e.g. an `observed_mlkem` label hides
-that the same host negotiated classical after a PQC advertisement from 30 other clients.
-**Do not let one positive observation suppress a migration item.**
-
-`pqc_status` is a **pure projection** of the booleans — the single highest-confidence
-state, in this precedence:
+Derive `pqc_status` from the first applicable observation below. Keep every underlying
+flag and named PQC group on the row. A host may negotiate both variants or have a
+classical-after-advertisement finding alongside a positive PQC observation.
 
 1. `has_mlkem_observed` → `observed_mlkem`
 2. `has_kyber_draft_observed` → `observed_kyber_draft`
-3. PQC observed but `variant_resolution = unresolved` → `observed_variant_unresolved`
+3. A positive PQC counter with unresolved variant → `observed_variant_unresolved`
 4. `has_classical_after_pqc_advert` → `advertised_classical_negotiated`
-5. otherwise → `none_observed`
+5. Otherwise, when key agreement was assessed → `none_observed`
 
-The booleans are the canonical record and **cannot hide a finding**; `pqc_status` exists
-only for at-a-glance reading. If you must collapse to a single column instead of carrying
-the booleans, use explicit mixed values (`observed_mlkem+kyber_draft`,
-`observed_mlkem+advertised_classical_negotiated`) rather than a lone dominant label — but
-the boolean form is preferred. Either way, **`pqc_groups` must still list *every* named
-group** so the ML-KEM-vs-Kyber coexistence is recoverable from the row, and keep
-`sensors_seen` — it is what makes the session numbers defensible.
+A false flag describes the observations within the stated coverage. Use `unknown` for
+an unassessed flag or status. Key agreement is unknown when the only evidence is a
+zero PQC counter and missing or unidentified groups. Apply the [row-level offer
+coverage checks](classification.md#record-coverage-and-deduplication) to all three
+advertisement fields. Use `unknown` in each when the row has no attributable
+interpretable TLS 1.3 opens, including a metrics-only device or an opens-only
+destination without a selected group. Report `offer_eligible_opens` alongside
+the records window. A zero eligible sample leaves the offer behavior unknown.
+Leave the TLS 1.3 floor
+unknown when the version data is incomplete and supplies no positive evidence. For both
+client counts, mark lower bounds with `>=` or a delivery note and use `unavailable` for
+missing peer detail.
+[Metric coverage](metrics.md#what-truncation-does-to-each-number)
 
-> **A single `observed` value inverts the report.** `post_quantum_kex` counts pre-standard
-> Kyber-768-draft identically to standardized ML-KEM, so collapsing them files future work
-> as finished work. Split the status (`observed_mlkem` / `observed_kyber_draft`)
-> from the `key_agreement` groups on that host — the scalar alone cannot tell you which.
-> Verified live: 218 hosts were `observed`, but the two carrying **95% of the estate's PQC
-> volume** were both on Kyber-draft. A `pqc_status` column that says only `observed`
-> reports those two as the success story.
+When rendering an older inventory, add `inventory_basis` on a copy using its locality,
+source and window evidence. Keep all rows and original columns. Use `unknown_scope`
+for unresolved locality and `unmeasured` when the measurement basis is unverified.
+An older CSV can be rendered without the classical group columns. To add those
+columns, use per-device group evidence from the matching window.
 
-> **Write real CSV.** Device names and resolved hosts are admin- and attacker-influenced
-> free text containing commas, quotes and occasionally newlines. Use an RFC 4180 writer
-> (Python's `csv`), never string concatenation.
->
-> **Neutralize spreadsheet formula injection on every non-numeric cell** — not an
-> enumerated subset. Any cell beginning with `=`, `+`, `-`, `@`, tab or CR gets a leading
-> `'`. This covers `device_name`, `ip_address` when it falls back to a name, `pqc_groups`,
-> `client_name`, and `host` values from detail keys, which are DNS-derived and equally
-> untrusted.
+Use an RFC 4180 CSV writer. For every non-numeric cell beginning with `=`, `+`, `-`,
+`@`, tab or CR, prepend an apostrophe to neutralize spreadsheet formulas.
 
-**Client CSV (Step 8)** — `client_ip, client_name, sensors_seen,
-total_tls_sessions_30d, total_pqc_sessions_30d, pqc_status, pqc_groups`, saved as
-`tls_pqc_client_readiness_<YYYY-MM-DD>.csv`. Same RFC 4180 and injection rules.
+For a focused TLS client migration inventory, write `tls_pqc_client_readiness_<YYYY-MM-DD>.csv`
+with `client_ip`, `client_name`, `sensors_seen`, `inventory_basis`, the TLS and PQC session counts,
+`pqc_status` and `pqc_groups`. Include the same observation flags and two ranking counts when assessed, counting distinct server peers. Use the same coverage and escaping rules.
 
----
+For a per-service CNSA comparison, use the same six columns and
+one row per service and TLS leg in the report table and CSV. The columns are `service`
+(hostname or verified listener, with port), `tls_leg` and the four [component fields](cnsa2.md).
+Join multiple values of a component with `;` only within that row. Device-wide session
+totals belong in the inventory. Give coverage and same-handshake findings in the
+delivery note and any requested HTML or PDF.
+For client comparisons, give visible ClientHello preferences and identify the signer
+of any observed CertificateVerify. A client certificate's issuer signature needs separate
+evidence even when `clientCertificateRequested` is true.
 
-## HTML
 
-Build one self-contained `tls_pqc_readiness_<YYYY-MM-DD>.html` from
-`assets/report-template.html`. Sections:
+For a focused QUIC volume and selection report, see the [QUIC evidence schema](quic.md#quic-specific-report-input).
 
-- **Summary strip** — the four `{{STAT_*}}` tiles. Best use: PQC share of sessions ·
-  PQC observed (of N) · advertised-PQC/classical-negotiated servers · hosts with no TLS 1.3
-  observed.
+## Focused TLS dashboard
 
-  > **Never ship a bare "PQC share of sessions" tile.** It is the number a reader trusts
-  > most and the one most easily dominated by one host. **Compute the concentration before
-  > you publish the share** — what fraction of PQC volume the top 2–3 hosts carry — and if
-  > it is lopsided, qualify the tile in the narrative's first sentence rather than leaving
-  > the number to speak for itself. Verified live: the tile read **78.6%** while the honest
-  > sentence was "78.6%, of which 95% is two lab hosts on a pre-standard draft."
-  > Same arithmetic, opposite conclusion.
-- **Estate posture** — the Step 2 distribution. This is the lede, not an appendix.
-- **Per-server table** — a **reduced view** of the CSV, not a column-for-column copy. The
-  bundled template ships **7** columns (`device_name`, `ip_address`, total sessions, PQC
-  sessions, TLS versions, `pqc_status` pill, PQC clients) while the CSV defines **10**; the
-  template deliberately omits `sensors_seen`, `pqc_groups`, and the classical-clients
-  column. Treat the HTML as the at-a-glance summary and the CSV as the full record — **and
-  say so in the narrative**, because omitting `sensors_seen` drops the per-sensor
-  provenance that makes the session maxima defensible (`SKILL.md`, Step 3). If a reader
-  needs `pqc_groups` (the ML-KEM-vs-Kyber split) or sensor provenance in the HTML itself,
-  add the `<th>/<td>` pairs and matching `{{COL_n}}` tokens — keeping headers and row cells
-  in sync — rather than presenting the 7-column view as the complete inventory.
-- **Findings narrative** — below.
+In a focused TLS report, lead with the measured population and the first migration checks. For each step, show
+who or what needs attention, examples when attributable, and what a follow-up should
+show. Include concentration only if it changes which endpoints to work on. The
+[renderer](../scripts/render_report.py) uses the [template](../assets/report-template.html)
+and embeds the original CSV bytes for offline download. Generate an inventory CSV even
+for an HTML-only inventory. For PDF, also deliver the companion HTML.
 
-**HTML-escape every data-derived string** (`device_name`, `host`, `pqc_groups`):
-`&`→`&amp;`, `<`→`&lt;`, `>`→`&gt;`, `"`→`&quot;`. Additionally **strip or encode `-->` and
-`{{`/`}}`** in those values — escaping does not neutralize either, and both are live
-hazards (see below).
+```sh
+python3 scripts/render_report.py summary.json --inventory inventory.csv --output report.html
+```
 
-### The complete token list — fill every one
+Run from the skill directory or use the script's absolute path. Add `--services service.csv`
+for a requested six-column comparison. A service-only report can omit `--inventory`.
+Use the operator's actual report and CSV filenames. The JSON is render input and does not
+need to be delivered. All its values are plain text or data.
 
-The most likely visible failure of this skill is shipping a report whose title reads
-`{{REPORT_TITLE}}`. Fill all of these:
-
-| Token | Value |
+| JSON field | Content |
 |---|---|
-| `{{REPORT_TITLE}}` | `TLS Post-Quantum Readiness` |
-| `{{REPORT_SUBTITLE}}` | Scope, e.g. `Internal TLS servers · 10.0.0.0/8` |
-| `{{REPORT_DATE}}` | Generation date (appears **twice**) |
-| `{{REPORT_WINDOW}}` | `Last 30 days` |
-| `{{STAT_1..4_NUM}}` / `{{STAT_1..4_LABEL}}` | The four summary tiles |
-| `{{TABLE_HEADING}}` | `TLS Server PQC Inventory` |
-| `{{COL_1}}`…`{{COL_7}}` | Column headers for the template's **7-column reduced view**, matching the fragment order below. If you add columns for `pqc_groups` / `sensors_seen`, add matching tokens |
-| `{{ROWS}}` | Concatenated `<tr>` fragments (Stage 1) |
-| `{{NARRATIVE_INTRO}}` | Opening paragraph |
-| `{{NARRATIVE_POINTS}}` | Concatenated `<li>` fragments |
-| `{{NARRATIVE_CALLOUT}}` | The observation-vs-capability caveat |
-| `{{COMPANY_NAME}}` | Customer or org name (appears **twice**) |
-| `{{CONFIDENTIALITY}}` | e.g. `Confidential` |
+| `scope`, `inventory_population` | Name the monitored environment and, for an inventory, its population (e.g. “Internal TLS servers”). The renderer derives the inventory headline from the CSV. Supply a `headline` for a report without an inventory. Optional `title` overrides the default. |
+| `metrics_window`, `records_window`, `records_sample` | Exact UTC start and end for each source used. Give the short sample label when applicable, e.g. “6-hour TLS record sample”. |
+| `selection_groups` | Optional `{"offered":"X25519MLKEM768","selected":"X25519"}` when the same pair is verified for all candidates described in the step, including any mixed or record-only examples. |
+| `sensors` | One object per sensor, e.g. `{"name":"Sensor A","tls":1000,"pqc":250,"mlkem":200,"kyber_draft":50}`. Count [negotiated groups](classification.md) for the PQC counter's population and window. Use null for unavailable counts. Optional `role` describes verified coverage or contribution. Use `kyber_scope` for any limit on attributing draft traffic to a service. |
+| `sensor_role`, `sensor_scope`, `context` | Set `sensor_role` to `server` or `client`. Use `sensor_scope` if the session denominator needs explaining. The renderer adds the overlap note when it shows shares for two or more sensors. In `context`, give material client TLS and SSH shares in a line that names each sensor and role. |
+| `legacy_step`, `program_step` | Optional steps for a focused TLS dashboard covering legacy TLS or program-specific PKI and vendor follow-up. Each has plain-text `action`, `scope` and `success` fields, plus an optional `examples` string. The general endpoint report derives its actions from the inventories and sensor counts. |
+| `cnsa`, `cnsa_scope` | For a full TLS report, supply the four [profile fields](cnsa2.md), each with `observed` (one short finding) and `profile` (text following “The profile specifies”). Name the actual hybrid groups and keep the issuer and handshake signatures separate. `cnsa_scope` identifies the revision and where it applies. The renderer links the profile and NSA guidance. Supply `profile_url` for a different revision. Use `cnsa: null` to omit the comparison in a narrowly scoped inventory. |
+| `certificate_sample` | For a full TLS report, supply e.g. `{"records":80,"unique_leaves":12,"tls_versions":["TLSv1.2"]}`. Give the actual record count, distinct leaf fingerprints and sampled TLS versions. Use null for unavailable fields. The comparison shows the sample beside the leaf issuer signature. |
+| `data_limits` | Describe material gaps once, naming the affected measurements, sensors and duration. Use a short list or a single sentence. The renderer adds missing per-sensor TLS totals from `sensors`. Keep exact collection and deduplication details in the run log. Missing hourly metrics alone cannot establish an outage or lost traffic volume. |
 
-**Final check: grep the output for `{{` and fail if anything remains.** This one grep
-catches the entire class.
+Keep device and group identifiers as plain text. Use `true`, `false` or `unknown` for
+flags. Interpret the traffic as a configuration lead. A classical selection can
+coexist with ML-KEM on another handshake, and the TLS 1.3 prerequisite can only be
+assessed where version measurements are adequate. For CNSA, compare observed
+components and identify any endpoint or vendor evidence needed for confirmation.
 
-### Two-stage fill
+For servers that negotiated ML-KEM, prioritize clients observed using classical
+exchange. A zero lower bound means the available peer detail identified none. Keep
+missing peer detail separate. Locate the clients on the affected paths, test upgrades
+before restricting classical groups, and verify ML-KEM on comparable traffic.
+The group breakdown after the migration steps counts each measured server once per
+observed classical label. Counts across labels can overlap. Keep record-only
+observations in their own window.
 
-The template has a single `{{ROWS}}` placeholder, not a per-row set — duplicating a
-generic row would give every copy identical values.
-
-1. **Stage 1 — fragments.** Per server, build its `<tr>…</tr>` by inlining that server's
-   **already-escaped** values in the template's column order. Same per finding for `<li>`.
-   Concatenate into one rows-string and one findings-string.
-2. **Stage 2 — one pass.** A **single** substitution over the template: `{{ROWS}}` ←
-   rows-string, `{{NARRATIVE_POINTS}}` ← findings-string, every scalar token ← its value.
-   One pass means a device literally named `{{STAT_1_NUM}}` cannot be re-interpreted by a
-   later replace.
-
-> **Strip *every* HTML comment from the template as the last step of Stage 2 — not just
-> "the two big ones."** The template ships several comment blocks (the header brand guide,
-> the `<tbody>` row-shape/pill map, the summary-strip and findings notes, the self-contained
-> note). None should reach the customer, and the simplest correct rule is a single
-> `re.sub(r"<!--.*?-->", "", html, flags=re.S)` *after* the Stage-2 fill — data values have
-> already been escaped and had `-->` neutralized by then (below), so nothing in the data can
-> resurrect a comment.
->
-> Two traps make a partial strip unsafe:
-> - **The `<tbody>` comment has no live `{{…}}` tokens, so it survives the `{{` grep** and
->   ships the internal row-shape instructions (including the pill map) silently. Grep the
->   emitted HTML for a known comment phrase as well as for `{{`.
-> - **HTML escaping does not neutralize `-->`.** A device named `a-->b` closes a comment
->   early and dumps whatever follows into the rendered page and the PDF. Neutralize `-->`
->   (and `{{`/`}}`) in every data-derived value regardless — the header comment is
->   deliberately written *without* live braces so the Stage-2 pass can't inject `{{ROWS}}`
->   into it, but that protects only that one comment, not the data hazard.
-
-Numeric cells carry `class="num"` (right-aligned, tabular). **Do not put prose there** —
-`unavailable` in a numeric column right-aligns as text. Use a `>=` -prefixed number, or
-add a `.na` class for the non-numeric case.
-
-For the `pqc_status` cell the pill class must match the row's actual state — never leave a
-hard-coded positive class. The template ships **three** pill classes and there are **five**
-states: `observed_mlkem` → `pill yes` (`Observed (ML-KEM)`); `observed_kyber_draft` →
-`pill warn` labelled to name the draft (e.g. `Observed (pre-standard Kyber)`), **never**
-`pill yes` — it is an open work item; `observed_variant_unresolved` → `pill warn`
-(`Observed (variant unresolved)`); the Step-5 state → `pill warn` labelled
-`Advertised PQC · classical` (not "Declined" — see tier 3); and `none_observed` → `pill no`.
-The pill is what a skimming reader actually reads. When a host holds more than one state
-(canonical-model note above), the pill shows the **highest-confidence positive** but the
-booleans and `pqc_groups` in the CSV must still expose the rest — the pill must never be the
-only place a state is recorded. The `.pill.yes` background uses `color-mix()`, which
-**WeasyPrint does not support** — but the template already declares a literal tint
-(`#e7f3ec`) *before* the `color-mix()` line precisely so a renderer that drops `color-mix()`
-keeps the fallback, so no manual edit is needed; just confirm the positive pill renders
-with a background in your chosen renderer.
-
-Design for **Letter landscape** print. The 7-column inventory — specifically the nowrap
-`pqc_status` pill in column 6, whose widest label is `Observed (ML-KEM + Kyber-draft)` —
-does not fit Letter portrait: the pill overruns the PQC-clients column and both become
-unreadable. The template's `@page` rule and `.page` max-width (11in) are set for landscape;
-if you re-skin to portrait, either shorten the pill labels or the columns will collide.
-
-**Branding.** The bundled template is neutral and self-contained — no dependency. A
-customer's colors, font and logo drop in via its `:root` variables. Official ExtraHop
-branding is an optional extra available on request, not a requirement.
-
----
-
-## Narrative
-
-Lead with posture, not with the table.
-
-1. **Estate posture** — the PQC share of sessions, standardized ML-KEM vs pre-standard
-   Kyber, the classical remainder (calling out any `RSA-*` key transport separately as the
-   worst harvest-now-decrypt-later exposure), and the TLS version floor. **Per sensor**,
-   named, when several contributed — and say you did not sum them and why.
-2. **Concentration** — immediately after the share, and in the same breath: what fraction
-   of the PQC volume the top 2–3 hosts carry, and whether they are standardized. If a
-   handful of hosts carry the number, **the concentration is the finding and the share is
-   the footnote**, not the other way around. Verified live: two lab hosts on Kyber-draft
-   carried 95% of a 78.6% PQC share, so "we are 78.6% post-quantum" and "our PQC is two lab
-   boxes on a retiring draft" describe the same data and lead to opposite decisions.
-3. **Advertised PQC, classical negotiated** (Step 5) — TLS 1.3 servers where a client
-   advertised a PQC group in `supported_groups` and classical was negotiated anyway. **This
-   is the top remediation-candidate list**, but state its limit plainly: `supported_groups`
-   is an advertisement, not a key share (RFC 8446 §4.2.8), so this is not proof the server
-   refused a PQC key — recommend confirming the server's configured groups out of band.
-   Rank by distinct clients as well as by sessions (dedup sessions first, `SKILL.md` Step
-   5), and include any server that fell outside the inventory scope, flagged as such. **Keep
-   TLS 1.2 sessions out of this list entirely** — they belong in the floor bucket below.
-4. **No TLS 1.3 observed** — servers with no TLS 1.3 sessions at all. They could not have
-   negotiated PQC in the window — a hybrid group needs TLS 1.3 — so this is more actionable
-   than "no PQC observed," and often the larger bucket. State it as an *observation*, not a
-   verdict: zero observed TLS 1.3 does not prove the server can't speak it (it may have met
-   only TLS 1.2 clients), so recommend confirming the configured maximum version out of band
-   rather than writing "cannot do PQC." Verified live: 100 servers carrying 26.1M sessions, and it was the virtualization
-   estate — so the remediation owner is one platform team, not 100 service owners. Say that.
-   **Do not label a host here merely for being majority-TLS 1.2**: a host with any TLS 1.3
-   already supports it and may already do PQC — the floor bucket is zero-TLS-1.3 only.
-5. **PQC observed** — count and names, **split standardized vs pre-standard**. Firm
-   positive for the former; a positive with an open migration for the latter.
-6. **No PQC observed** — **candidates to investigate**, not confirmed gaps. Recommend
-   confirming configured groups out of band. Worth splitting by protocol floor: the TLS
-   1.3-capable subset has no protocol excuse and is the shorter, more actionable list.
-7. **Authentication and SSH**, if collected — weak keys (`RSA < 2048`), `weak_ciphers`,
-   and SSH `sntrup`/`mlkem` adoption, which is often the best news in the estate.
-
-   > **Quote the group-level `weak_ciphers` figure, not a per-host sum, and say which you
-   > used.** The two do not reconcile and the gap is large: verified live, summing one
-   > sensor copy per in-scope host gave **77** against the group-level **17,972 / 18,596**.
-   > The group covers every member and every per-sensor copy; a per-host pass covers the
-   > CIDR-scoped subset through one chosen OID each. Both are defensible, they answer
-   > different questions, and presenting the small one as an estate total understates by
-   > two orders of magnitude. If you report both, label them.
-
-8. **Scope and limits** — hosts assessed and how they were scoped; that client counts are
-   top-N lower bounds; that the Step-5 signal is a `supported_groups` advertisement, not a
-   proven key-share refusal; any sensor that returned nothing and why (a headless or
-   metrics-disabled sensor is a **role, not a blind spot**); QUIC as an uncovered surface.
-   **For any record-derived finding, give distinct sessions scanned against the population
-   `total`** (after the cross-sensor dedup, `SKILL.md` Step 5) — "8 servers across all 5,369
-   matching records" and "8 in a 300-record sample" are different claims, and only the first
-   is a findings list.
-
-State the observation-vs-capability caveat explicitly so no reader over-reads "No" as
-"cannot." If the group was external-heavy or the internal scope came out near-empty, say
-so and scope the totals to what was assessed.
-
-Keep it concise — the CSV/HTML carries the per-device detail. Stay with what the wire
-shows: regulatory timelines (CNSA 2.0), migration-program planning and board-level framing
-are out of scope for this skill.
+For a CSV-only delivery, summarize each sensor's share and concentration, mixed variants,
+offer/classical candidates, the TLS 1.3 floor, and material certificate, cipher and TLS client
+observations for the requested scope. Include the same four-component CNSA
+comparison with its profile and FAQ links for full TLS reports. State the windows,
+denominators and material coverage limits once. Before delivering the HTML, reconcile
+repeated figures for the same population, window and unit, and verify the CSV download.

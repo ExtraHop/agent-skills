@@ -2,407 +2,353 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{REPORT_TITLE}}</title>
-
-<!--
-  ============================================================================
-  BRANDABLE ONE-PAGE REPORT TEMPLATE
-  ============================================================================
-  A self-contained, dependency-free HTML report you can (a) fill with data to
-  generate a report, and (b) re-skin with your own company branding.
-
-  It is derived from a vendor one-pager design system with all vendor-specific
-  branding removed. Everything brandable lives in the :root variables and the
-  two clearly-marked LOGO / FOOTER regions below — you should not need to touch
-  the structural CSS or the body markup to rebrand.
-
-  ---------------------------------------------------------------------------
-  HOW TO BRAND IT (5 minutes)
-  ---------------------------------------------------------------------------
-  1. Colors      — edit the --brand-* variables in :root. Set --brand-1 and
-                   --brand-2 to your primary two colors (they form the header
-                   gradient); set --accent to a single highlight color and use
-                   it sparingly.
-  2. Font        — the template uses the system UI font (no network request). To
-                   brand with a specific typeface, embed it as a base64
-                   @font-face rule and update the --font variable; keep a system
-                   fallback in the stack. Never add a remote font <link> — it
-                   breaks the self-contained/offline guarantee.
-  3. Logo        — in the ".brandmark" element, paste your inline <svg> or an
-                   <img src="data:image/png;base64,...">. Inline/base64 keeps
-                   the file self-contained (no external requests). Remove the
-                   placeholder text.
-  4. Footer      — set your company name / confidentiality label in <footer>.
-  5. Placeholders— replace every double-brace token with real content (listed
-                   below, deliberately without their braces).
-
-  ---------------------------------------------------------------------------
-  HOW TO GENERATE A REPORT FROM IT
-  ---------------------------------------------------------------------------
-  Two-stage fill, so per-row values stay distinct:
-    STAGE 1 — render REPEATED fragments independently: build one <tr> string
-      per server (shape shown in the <tbody> comment) and one <li> string per
-      finding, inlining ALREADY-ESCAPED values directly. Concatenate them into
-      a rows-string and a findings-string.
-    STAGE 2 — run ONE top-level substitution over the template, replacing
-      the ROWS token with the rows-string, the NARRATIVE_POINTS token with the
-      findings-string, and every scalar token below with its value. Never
-      duplicate a generic placeholder row and then substitute — every copy
-      would receive identical values. Then STRIP THIS COMMENT.
-  All content is plain HTML — no build step.
-
-  Placeholder tokens are listed below WITHOUT their double-brace spelling, so
-  that the single global replace of STAGE 2 cannot fill them inside this
-  comment. Each name below is used in the document as NAME wrapped in double
-  braces. STRIP THIS ENTIRE COMMENT as the final step of STAGE 2.
-
-    REPORT_TITLE       Document <title> and header H1
-    REPORT_SUBTITLE    One-line description under the title
-    REPORT_DATE        Generation date, e.g. 2026-07-13 (appears twice)
-    REPORT_WINDOW      Time window covered, e.g. "Last 30 days"
-    STAT_1..4_NUM      Summary-strip numbers (fixed set of 4 tiles)
-    STAT_1..4_LABEL    Summary-strip labels
-    TABLE_HEADING      Heading above the per-device table
-    COL_1..COL_7       Table column headers (7 columns)
-    ROWS               All pre-rendered <tr> fragments, concatenated (STAGE 1).
-                       Column 6 of each fragment is the status pill:
-                       a <span> of class "pill yes" or "pill no" — per row.
-    NARRATIVE_CALLOUT  Callout box text
-    NARRATIVE_INTRO    Findings intro paragraph
-    NARRATIVE_POINTS   All pre-rendered <li> fragments, concatenated (STAGE 1)
-    COMPANY_NAME       Footer company name (appears twice)
-    CONFIDENTIALITY    e.g. "Confidential"
-
-  The table ships with 7 columns. The column ORDER, matching both the <thead>
-  and the <tbody> fragment shape, is:
-    1 device_name  2 ip_address  3 total sessions  4 PQC sessions
-    5 TLS versions  6 pqc_status (pill)  7 unique PQC clients
-  Add or remove <th>/<td> pairs if your data needs a different count, keeping
-  headers and row cells in sync.
-
-  SECURITY: if you populate this programmatically from machine data (device
-  names, hostnames, user input), HTML-escape every interpolated value
-  (& < > ") so a value like "<script>" renders as text, not markup. Escaping
-  does NOT neutralize the comment terminator or the double-brace token
-  spelling — also strip or encode both in every interpolated value, or a
-  device name containing either can break out of a comment or be re-read as a
-  placeholder.
-
-  Prints cleanly to PDF (Letter landscape — see the @page rule; the 7-column
-  table needs the width) via Chrome "Save as PDF", Weasyprint, Playwright, or
-  any HTML-to-PDF tool.
-  ============================================================================
--->
-
-<!-- Self-contained: NO remote requests. Uses the OS's native UI font so the file
-     renders identically offline and when printed to PDF. To brand with a specific
-     typeface, embed it here as a base64 @font-face rule (which keeps the file
-     self-contained) and update --font below — never add a remote font <link>. -->
-
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{title}}</title>
 <style>
   :root {
-    /* ---- BRAND TOKENS — edit these to rebrand ---- */
-    --brand-1: #1f2a63;              /* primary color (header gradient start) */
-    --brand-2: #542854;              /* secondary color (header gradient end) */
-    --accent:  #0aa2ef;              /* single highlight color — use sparingly */
-    --ink:     #1a1a1a;              /* body text */
-    --muted:   #6b6c70;             /* secondary text */
-    --line:    #e2e3e6;             /* borders / rules */
-    --panel:   #f6f7f9;            /* subtle panel background */
-    --ok:      #1a7f4b;              /* positive / "observed" state */
-    --warn:    #b4690e;             /* attention state */
-    --bad:     #b3261e;             /* negative / "declined" state */
-    --pill-no-fg: #55565a;        /* pill text: darker than --muted for WCAG AA
-                                      contrast at the pill's small font size */
-    --font:    system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --gradient: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-    /* ---------------------------------------------- */
+    color-scheme: light;
+    --ink:#252339; --muted:#525d69; --line:#d8dfe1; --teal:#006e71; --plum:#312749;
+    --measure:69rem; --gutter:clamp(1rem,4vw,3rem);
+    --font:system-ui,-apple-system,"Segoe UI",sans-serif;
   }
-
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; }
-  body {
-    font-family: var(--font);
-    color: var(--ink);
-    font-size: 14px;
-    line-height: 1.5;
-    background: #fff;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+  * { box-sizing:border-box }
+  html,body { margin:0; background:#f3f4f7; color:var(--ink) }
+  body { font:15px/1.5 var(--font) }
+  main { max-width:var(--measure); margin:0 auto; background:white; padding-bottom:max(2.75rem,env(safe-area-inset-bottom)) }
+  header,.content { padding-left:max(var(--gutter),env(safe-area-inset-left)); padding-right:max(var(--gutter),env(safe-area-inset-right)) }
+  header { padding-top:calc(1.9rem + env(safe-area-inset-top)); padding-bottom:1.35rem;
+           background:linear-gradient(110deg,#252443,#443153); color:white }
+  h1,h2,h3,p,dl,dd { margin:0 }
+  h1,h2,h3 { line-height:1.22; color:var(--plum) }
+  h1 { color:white; font-size:clamp(1.85rem,4vw,2.75rem); letter-spacing:-.035em }
+  h2 { font-size:1.45rem; letter-spacing:-.025em; margin-bottom:.8rem }
+  h3 { font-size:1.03rem; margin-bottom:.72rem }
+  .scope { margin-bottom:.4rem; color:#aae6df; font-size:.88rem; font-weight:650 }
+  .lede { max-width:78ch; margin-top:.65rem; font-size:1.1rem }
+  .actions { display:flex; flex-wrap:wrap; gap:.55rem; margin-top:.95rem }
+  .actions:empty,#download-status:empty { display:none }
+  #download-status { margin-top:.5rem; color:white }
+  a,summary { color:var(--teal); text-underline-offset:.18em }
+  a:focus-visible,summary:focus-visible,.scroll:focus-visible { outline:3px solid #9e5613; outline-offset:3px }
+  .download { padding:.44rem .78rem; border:1px solid white; border-radius:.35rem; background:white; color:var(--plum);
+              font-weight:650; text-decoration:none; font-size:.88rem }
+  .download:hover { background:#e5f0ef }
+  .download span { margin-left:.3rem }
+  nav { display:flex; flex-wrap:wrap; gap:.45rem 1.4rem; padding:.8rem 0; border-bottom:1px solid var(--line); font-size:.88rem }
+  section { margin-top:2rem; scroll-margin-top:.8rem }
+  h1,h2,h3,p,li,td,th,dt,dd,.tile,.scope,.download,summary { overflow-wrap:anywhere }
+  .tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); background:#f5f7f7; border-radius:.45rem }
+  .tile { padding:.85rem 1rem; border-inline-end:1px solid var(--line); line-height:1.35 }
+  .tile:last-child { border:0 }
+  .tile strong,.tile span,.tile small { display:block }
+  .tile strong { color:var(--plum); font-size:2rem; font-variant-numeric:tabular-nums; letter-spacing:-.035em }
+  .tile span { margin:.1rem 0; font-size:.9rem; font-weight:650 }
+  small,.caption,.examples,.profile-target,.sensor-role { color:var(--muted) }
+  small,.caption,.inventory-note { font-size:.8rem }
+  .caption { margin-top:.55rem; line-height:1.45 }
+  .inventory-note { margin-top:.55rem; color:var(--ink) }
+  .charts { display:grid; grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr); gap:1rem; margin-top:1rem }
+  article { min-width:0; padding:1rem 1.15rem; border:1px solid var(--line); border-radius:.48rem }
+  article:only-child { grid-column:1/-1 }
+  .posture-card { display:flex; flex-direction:column }
+  .distribution { display:grid; flex:1; align-content:center; justify-items:center; width:100%; gap:.8rem; margin:.85rem 0 .65rem }
+  .ring { width:8.25rem; aspect-ratio:1; border-radius:50%; display:grid; place-items:center; background:conic-gradient(var(--segments)) }
+  .ring>div { text-align:center; width:76%; height:76%; border-radius:50%; display:flex; align-items:center;
+              justify-content:center; flex-direction:column; background:white }
+  .ring strong { font-size:1.35rem; line-height:1.3 }
+  .ring small { font-size:.72rem; line-height:1.2 }
+  .legend,.bars { list-style:none; margin:0; padding:0 }
+  .legend { width:100%; max-width:26rem }
+  .legend li { display:grid; align-items:baseline; grid-template-columns:.62rem minmax(0,1fr) auto; gap:.5rem;
+               margin:.25rem 0; font-size:.86rem }
+  .legend i,.keyed span::before { width:.6rem; height:.6rem; border-radius:2px; background:var(--color) }
+  .bar-label { display:flex; justify-content:space-between; align-items:baseline; gap:.6rem; font-size:.9rem }
+  .bar-label strong { flex:none; font-variant-numeric:tabular-nums }
+  .sensor-role { font-size:.8rem }
+  .bars li+li { margin-top:.65rem }
+  .track { display:flex; height:.56rem; margin:.25rem 0 .18rem; border-radius:2px; overflow:hidden; background:#e5e9ec }
+  .mlkem { --color:var(--teal) }
+  .kyber { --color:#b15b16 }
+  .track i { background:var(--color,#565e78) }
+  .bars small { display:block }
+  .bars .variants { display:flex; flex-wrap:wrap; gap:0 .9rem }
+  .keyed span::before { content:""; display:inline-block; margin-right:.28rem }
+  .context { margin-top:.7rem; font-size:.86rem; color:var(--muted) }
+  .migration-steps { margin:0; padding-left:1.8rem }
+  .migration-steps li { padding:.72rem 0 .72rem .32rem; border-top:1px solid var(--line) }
+  .migration-steps li:first-child { border-top:0; padding-top:0 }
+  .migration-steps li::marker { color:var(--teal); font-weight:700 }
+  .migration-steps h3 { margin:0 0 .25rem }
+  .migration-steps p { font-size:.91rem }
+  .migration-steps p+p { margin-top:.25rem }
+  .examples,.verify { font-size:.86rem }
+  .verify b { color:var(--teal); margin-right:.25rem }
+  .migration-steps+.caption { margin:0 }
+  .profile-scope { margin-bottom:.75rem; font-size:.91rem }
+  .components>div { display:grid; grid-template-columns:minmax(8rem,.28fr) 1fr; gap:1rem;
+                    border-top:1px solid var(--line); padding:.65rem 0 }
+  .components>div:first-child { border-top:0; padding-top:0 }
+  .components dt { font-size:.89rem; font-weight:650 }
+  .components dd { font-size:.9rem; min-width:0 }
+  .profile-target { margin-top:.18rem; font-size:.84rem }
+  .sources,.empty { font-size:.86rem; color:var(--muted) }
+  .sources { margin-top:.5rem }
+  .endpoint-heroes { display:flex; flex-wrap:wrap; gap:.65rem; margin:1rem 0 .8rem }
+  .endpoint-hero { flex:1 1 calc(25% - .65rem); min-width:min-content; max-width:100%; padding:.75rem .9rem; background:#ffffff12; border:1px solid #ffffff3d; border-radius:.45rem }
+  .endpoint-hero strong { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .38rem; color:white;
+                          font-size:clamp(2rem,4vw,3.3rem); line-height:1.08; letter-spacing:-.04em; font-variant-numeric:tabular-nums }
+  .endpoint-hero small { color:#e3dfea; font-size:.86rem; font-weight:550; letter-spacing:normal }
+  .endpoint-hero span { display:block; margin-top:.3rem; color:white; font-size:.88rem; line-height:1.3 }
+  .endpoint-charts,.endpoint-table,dialog { --pqc-only:#218349; --mixed:#c47510; --classical-only:#b53d41; --unknown:#8395a4 }
+  .endpoint-charts { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.85rem; margin:.85rem 0 }
+  .pqc-only { --color:var(--pqc-only) }
+  .mixed { --color:var(--mixed) }
+  .classical-only { --color:var(--classical-only) }
+  .unknown { --color:var(--unknown) }
+  .endpoint-donut-body { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:1rem }
+  .endpoint-donut,.endpoint-donut-center { display:grid; border-radius:50% }
+  .endpoint-donut { place-items:center; width:clamp(6rem,9vw,8.3rem); aspect-ratio:1; background:conic-gradient(var(--segments)) }
+  .endpoint-donut-center { place-content:center; justify-items:center; width:73%; height:73%; background:white; text-align:center; line-height:1.2 }
+  .endpoint-donut-center strong { color:var(--plum); font-size:1.45rem; font-variant-numeric:tabular-nums }
+  .endpoint-donut-center small { font-size:.74rem }
+  .endpoint-legend,.endpoint-bars { list-style:none; margin:0; padding:0 }
+  .endpoint-legend li { display:grid; grid-template-columns:.68rem minmax(0,1fr) auto; align-items:center; gap:.42rem;
+                        margin:.3rem 0; font-size:.85rem; line-height:1.3 }
+  .endpoint-legend i { width:.68rem; height:.68rem; border-radius:2px; background:var(--color) }
+  .endpoint-legend b,.endpoint-bar-label { font-variant-numeric:tabular-nums }
+  .endpoint-bar-label { display:flex; justify-content:space-between; align-items:baseline; gap:.6rem; font-size:.86rem }
+  .endpoint-bars li+li { margin-top:.65rem }
+  .endpoint-bar { display:flex; height:.73rem; margin:.22rem 0; background:#edf0f2; border-radius:.18rem; overflow:hidden }
+  .endpoint-segment { background:var(--color); height:100% }
+  .endpoint-cell-bar { display:block; width:3.5rem; height:.35rem; margin-top:.28rem; border-radius:.18rem; overflow:hidden; background:#e5e9ec }
+  .endpoint-cell-bar i { display:block; height:100%; background:var(--color) }
+  .endpoint-table :is(th,td) { padding-inline:.4rem }
+  .endpoint-table thead th { white-space:nowrap }
+  .endpoint-bars small { display:block; line-height:1.35 }
+  .endpoint-donut-chart { display:flex; flex-direction:column; justify-content:center }
+  .endpoint-charts { --server-role:#34567f; --both-roles:#84629f; --client-role:#46818c }
+  .server-role { --color:var(--server-role) }
+  .both-roles { --color:var(--both-roles) }
+  .client-role { --color:var(--client-role) }
+  .bar-key { display:flex; flex-wrap:wrap; gap:.25rem .7rem; font-size:.75rem; margin:0 0 .5rem }
+  .bar-key i { display:inline-block; width:.6rem; height:.6rem; border-radius:2px; margin-right:.25rem; background:var(--color) }
+  .total-open,.count-open,.chart-open { font:inherit; color:inherit; background:none; border:0; padding:0; text-align:left; cursor:pointer }
+  .total-open { color:var(--teal); text-decoration:underline dotted; text-underline-offset:.24em; font-weight:650; min-height:1.55rem }
+  .count-open { display:block; min-height:1.55rem }
+  .chart-open { display:block; width:100%; min-height:1.5rem; margin:-.15rem 0 }
+  .chart-open:hover .endpoint-bar { box-shadow:0 0 0 2px #374b60 }
+  button:focus-visible { outline:3px solid #246893; outline-offset:2px }
+  dialog { color:var(--ink); border:1px solid var(--line); border-radius:.7rem; width:min(26rem,calc(100% - 1.4rem)); max-height:85vh; padding:1rem; overflow:auto; box-shadow:0 .7rem 3rem #1c203e33 }
+  dialog::backdrop { background:#18223860 }
+  dialog form { display:flex; align-items:center; justify-content:space-between; gap:.75rem; margin-bottom:.8rem }
+  dialog h2 { font-size:1.22rem; margin:0 }
+  dialog button { font:inherit; cursor:pointer; color:var(--plum); background:white; border:1px solid var(--line); padding:.3rem .6rem; border-radius:.35rem }
+  dialog :is(td,th) { vertical-align:middle; padding:.4rem .25rem; font-variant-numeric:tabular-nums }
+  dialog :is(td,th):not(:first-child) { text-align:right }
+  dialog tr[aria-current="true"] { background:color-mix(in srgb,var(--color) 12%,white); outline:2px solid var(--color); outline-offset:-2px; font-weight:700 }
+  dialog p,.limit-list { font-size:.9rem }
+  dialog p { margin:.7rem 0 0 }
+  .limit-list { padding-left:1.25rem }
+  .limit-list li+li { margin-top:.4rem }
+  .endpoint-window,.detail-windows { color:var(--muted) }
+  .endpoint-window,.detail-windows { font-size:.82rem; margin:.65rem 0 .4rem }
+  .detail-windows div { display:flex; flex-wrap:wrap; gap:.45rem }
+  .detail-windows dt { font-weight:650 }
+  .sensor-traffic { margin-top:1rem }
+  .sensor-traffic h3 { margin-bottom:.35rem }
+  .sensor-traffic ul { list-style:none; padding:0; margin:0; font-size:.88rem; font-variant-numeric:tabular-nums }
+  .migration-steps+p { margin-top:.6rem }
+  .pick-chart { --tls-v13:var(--teal); --tls-v12:#b15b16; --tls-legacy:#9b2c3a; --tls-other:#74869b;
+                --tls13-only:var(--teal); --tls13-mixed:var(--plum); --tls13-none:#b15b16 }
+  .tls-v13 { --color:var(--tls-v13) }
+  .tls-v12 { --color:var(--tls-v12) }
+  .tls-legacy { --color:var(--tls-legacy) }
+  .tls-other { --color:var(--tls-other) }
+  .tls13-only { --color:var(--tls13-only) }
+  .tls13-mixed { --color:var(--tls13-mixed) }
+  .tls13-none { --color:var(--tls13-none) }
+  .pick-chart>.caption { margin:0 0 .7rem }
+  .pick-chart .bars li+li { margin-top:.9rem }
+  .pick-chart .bar-label span { color:var(--muted); font-size:.82rem; font-variant-numeric:tabular-nums; text-align:right }
+  .pick-track { display:flex; gap:2px; height:.8rem; margin:.28rem 0 .3rem }
+  .pick-track.thin { height:.55rem }
+  .pick-track button { min-width:4px; padding:0; border:0; border-radius:1px; background:var(--color); cursor:pointer }
+  .readout { font-size:.86rem; font-variant-numeric:tabular-nums }
+  .readout b { font-weight:650 }
+  .readout i,.pick-keys button::before { display:inline-block; width:.6rem; height:.6rem; margin-right:.35rem; border-radius:2px; background:var(--color) }
+  .pick-keys { display:flex; flex-wrap:wrap; gap:.1rem 1.1rem; margin-top:.8rem; font-size:.82rem }
+  .pick-keys button { font:inherit; color:inherit; background:none; border:0; padding:.15rem .1rem; cursor:pointer }
+  .pick-keys button::before { content:"" }
+  .pick-keys button:hover,.pick-keys button[aria-pressed="true"] { text-decoration:underline; text-underline-offset:.22em }
+  .pick-keys button[aria-pressed="true"] { font-weight:650 }
+  #tls13 .charts { grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr) }
+  .scroll { overflow-x:auto }
+  table { border-collapse:collapse; width:100%; font-size:.88rem }
+  td,th { text-align:left; vertical-align:top; padding:.52rem .6rem; border-bottom:1px solid var(--line) }
+  thead { background:#f2f4f6; color:var(--plum) }
+  summary { cursor:pointer; font-weight:650 }
+  summary h2 { display:inline; font-size:1.08rem; color:inherit }
+  details { margin-top:.7rem }
+  summary+* { margin-top:.5rem }
+  #coverage { font-size:.91rem }
+  .method { background:#f5f7f7; border-radius:.35rem; padding:.65rem .85rem }
+  .windows { display:flex; flex-wrap:wrap; gap:.15rem 1rem; margin-top:.65rem; font-size:.82rem; color:#e7e4ed }
+  .windows div { display:flex; flex-wrap:wrap; gap:.2rem .6rem }
+  .windows dt { font-weight:650 }
+  .method ul { margin:.55rem 0 .1rem; padding-left:1.2rem }
+  .method li+li { margin-top:.25rem }
+  @media screen and (max-width:48rem) {
+    header { padding-top:calc(1.5rem + env(safe-area-inset-top)); padding-bottom:1rem }
+    .tiles { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .tile:nth-child(2n) { border-inline-end:0 }
+    .tile:nth-child(-n+2) { border-bottom:1px solid var(--line) }
+    .endpoint-hero { flex-basis:calc(50% - .65rem) }
+    .endpoint-charts { grid-template-columns:minmax(0,1fr) }
+    .charts,#tls13 .charts { grid-template-columns:1fr }
+    .distribution { grid-template-columns:auto minmax(0,1fr); align-items:center; gap:1.2rem }
+    .scroll table { min-width:41rem }
+    :is(#servers,#clients,#ips) .scroll table { min-width:0 }
+    :is(#servers,#clients,#ips) .scroll :is(th,td) { overflow-wrap:normal }
   }
-
-  .page { max-width: 11in; margin: 0 auto; padding: 0 0 1in; }
-
-  /* ---- Header ---- */
-  header.masthead {
-    background: var(--gradient);
-    color: #fff;
-    padding: 2rem 2.25rem 1.75rem;
+  @media screen and (max-width:32rem) {
+    section { margin-top:1.55rem }
+    h2 { font-size:1.28rem }
+    .endpoint-heroes { gap:.45rem }
+    .endpoint-hero { padding:.6rem .7rem }
+    .endpoint-donut-body { column-gap:.6rem }
+    .endpoint-donut { width:clamp(5.1rem,22vw,6.5rem) }
+    .endpoint-legend li { font-size:.8rem }
+    .tile { padding:.65rem .72rem }
+    article { padding:.85rem .9rem }
+    .distribution { gap:.8rem }
+    .ring { width:clamp(5.7rem,21vw,7.5rem) }
+    .ring strong { font-size:1rem }
+    .legend li { font-size:.79rem }
+    .components>div { grid-template-columns:1fr; gap:.16rem }
+    .migration-steps { padding-left:1.45rem }
   }
-  .brandmark {
-    /* BRAND: replace the text below with your inline <svg> or <img> logo. */
-    font-weight: 900;
-    letter-spacing: .04em;
-    font-size: 1.05rem;
-    min-height: 1.4rem;
-    margin-bottom: 1.25rem;
-    opacity: .95;
-  }
-  header.masthead h1 {
-    font-weight: 900;
-    font-size: 1.9rem;
-    line-height: 1.15;
-    margin: 0 0 .35rem;
-    letter-spacing: -.01em;
-  }
-  header.masthead .subtitle { font-size: 1rem; opacity: .9; margin: 0; }
-  header.masthead .meta {
-    margin-top: 1rem; font-size: .8rem; opacity: .85;
-    display: flex; gap: 1.5rem; flex-wrap: wrap;
-  }
-
-  main { padding: 1.75rem 2.25rem 0; }
-  section { margin-bottom: 1.75rem; }
-  h2 {
-    font-size: 1.15rem; font-weight: 700; margin: 0 0 .75rem;
-    padding-bottom: .35rem; border-bottom: 2px solid var(--line);
-  }
-
-  /* ---- Summary stat strip ---- */
-  .strip { display: flex; gap: .9rem; flex-wrap: wrap; }
-  .stat {
-    flex: 1 1 0; min-width: 120px;
-    border: 1px solid var(--line); border-radius: 10px;
-    padding: .85rem 1rem; background: var(--panel);
-  }
-  .stat .num { font-size: 1.6rem; font-weight: 900; line-height: 1; }
-  .stat .lbl { font-size: .72rem; text-transform: uppercase;
-               letter-spacing: .05em; color: var(--muted); margin-top: .4rem; }
-  .stat.accent { border-color: var(--accent); }
-  .stat.accent .num { color: var(--accent); }
-
-  /* ---- Data table ---- */
-  /* table-layout:fixed keeps the table within its container's width no matter
-     how many columns; without it, many columns overflow and the table renders
-     wider than the header/summary/findings sections. */
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
-
-  /* Accessible table name for screen readers; the visible <h2> already shows it,
-     so keep it out of the visual/print flow rather than duplicating the heading. */
-  .sr-caption { position: absolute; width: 1px; height: 1px; overflow: hidden;
-                clip: rect(0 0 0 0); white-space: nowrap; }
-  thead th {
-    text-align: left; background: var(--brand-1); color: #fff;
-    padding: .5rem .6rem; font-weight: 600;
-  }
-  tbody td { padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-  tbody tr:nth-child(even) { background: var(--panel); }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  /* let long device names / hostnames wrap instead of forcing the table wider */
-  th, td { overflow-wrap: anywhere; word-break: break-word; }
-  /* column widths under table-layout:fixed — give text columns room, keep
-     numeric columns tight. Adjust to your own column set. */
-  /* Col 1 is the unbounded free-text name and needs the width; col 2 is a
-     fixed-length IP and does not. Col 6 holds a nowrap status pill whose widest
-     label ("Observed (ML-KEM + Kyber-draft)") sets the floor — give it enough
-     width that the pill never overruns into col 7, or the two collide and both
-     become unreadable (the failure this column set is tuned to avoid). */
-  thead th:nth-child(1) { width: 20%; }
-  thead th:nth-child(2) { width: 11%; }
-  thead th:nth-child(3), thead th:nth-child(4) { width: 10%; }
-  thead th:nth-child(5) { width: 13%; }
-  thead th:nth-child(6) { width: 26%; }  /* status pill: must not wrap — widest label sets this */
-  thead th:nth-child(7) { width: 10%; }
-
-  /* State pills — semantic, not vendor-specific */
-  /* nowrap is required: without it a two-word status wraps inside the pill and
-     the 999px radius renders it as a blob rather than a badge. */
-  .pill { display: inline-block; padding: .05rem .5rem; border-radius: 999px;
-          font-size: .72rem; font-weight: 700; white-space: nowrap; }
-  /* Static tint first: WeasyPrint does not support color-mix() and would drop
-     the declaration, leaving the positive state with no background. */
-  .pill.yes { background: #e7f3ec; color: var(--ok); }
-  .pill.yes { background: color-mix(in srgb, var(--ok) 15%, #fff); }
-  .pill.no  { background: var(--panel); color: var(--pill-no-fg);
-              border: 1px solid var(--line); }
-  .pill.warn { background: #fdecea; color: var(--bad); }
-
-  /* Non-numeric value in an otherwise numeric column (e.g. "unavailable") */
-  td.na { text-align: right; color: var(--muted); font-style: italic; }
-
-  /* ---- Narrative ---- */
-  .narrative p { margin: 0 0 .7rem; }
-  .narrative ul { margin: 0 0 .7rem 1.1rem; padding: 0; }
-  .callout {
-    border-left: 3px solid var(--accent);
-    background: var(--panel);
-    padding: .7rem .9rem; border-radius: 0 8px 8px 0; margin: 0 0 .9rem;
-    font-size: 13px;
-  }
-
-  footer {
-    margin-top: 2rem; padding: 1rem 2.25rem;
-    border-top: 1px solid var(--line);
-    color: var(--muted); font-size: .72rem;
-    display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
-  }
-
-  /* ---- Print ---- */
-  /* Landscape: the 7-column inventory (esp. the nowrap status pill in col 6)
-     does not fit Letter portrait without the pill overrunning col 7. */
-  @page { size: Letter landscape; margin: 0.5in; }
+  @page { size:Letter portrait; margin:.48in }
   @media print {
-    .page { max-width: none; padding: 0; }
-    header.masthead { padding: 1.25rem 1.5rem; }
-    main { padding: 1.25rem 1.5rem 0; }
-    section, tr, .stat { break-inside: avoid; }
-    thead { display: table-header-group; }  /* repeat header on each printed page */
+    * { print-color-adjust:exact; -webkit-print-color-adjust:exact }
+    html,body { background:white }
+    body { font-size:9.5pt }
+    main { max-width:none; padding:0 }
+    .content { padding:0 }
+    header { padding:.8rem 1rem }
+    .lede { font-size:11pt }
+    .actions,nav,#download-status { display:none }
+    section { margin-top:1rem }
+    h1 { font-size:21pt }
+    h2 { font-size:14pt; margin-bottom:.45rem }
+    h2,h3,summary { break-after:avoid }
+    .endpoint-heroes,.endpoint-charts { gap:.5rem; margin:.55rem 0; break-inside:avoid }
+    .endpoint-hero { padding:.4rem .55rem }
+    .endpoint-hero strong { font-size:20pt }
+    .endpoint-donut { width:1in }
+    .endpoint-donut-body { gap:.5rem }
+    .tile { padding:.4rem .6rem }
+    .tile strong { font-size:17pt }
+    .tile span { font-size:9pt }
+    .charts { gap:.6rem; margin-top:.6rem }
+    article { padding:.6rem }
+    .distribution { gap:.45rem; margin:.4rem 0 }
+    .ring { width:6.5rem }
+    .legend li,.bar-label { font-size:8.5pt }
+    .bars li+li { margin-top:.4rem }
+    .caption,small,.bars small,.sensor-role { font-size:8pt }
+    .context,.examples,.verify,.profile-target,.sources,.method { font-size:8.5pt }
+    .migration-steps li,.components>div { padding-block:.45rem }
+    .migration-steps p,.components dd { font-size:9.5pt }
+    article,.tiles,tr,.migration-steps li,.components>div { break-inside:avoid }
+    .scroll { overflow:visible }
+    details::details-content { content-visibility:visible }
   }
 </style>
 </head>
-
 <body>
-<div class="page">
-
-  <!-- ============ HEADER ============ -->
-  <header class="masthead">
-    <!-- BRAND: LOGO REGION — paste inline <svg> or <img src="data:..."> here. -->
-    <div class="brandmark">{{COMPANY_NAME}}</div>
-
-    <h1>{{REPORT_TITLE}}</h1>
-    <p class="subtitle">{{REPORT_SUBTITLE}}</p>
-    <div class="meta">
-      <span>Generated {{REPORT_DATE}}</span>
-      <span>Window: {{REPORT_WINDOW}}</span>
-    </div>
-  </header>
-
-  <main>
-
-    <!-- ============ SUMMARY STRIP ============ -->
-    <section>
-      <h2>Summary</h2>
-      <div class="strip">
-        <!-- Fixed set of 4 uniquely-numbered tiles (STAT_1..STAT_4) — fill in
-             the single STAGE-2 pass; use .stat.accent for the key number. To
-             change the tile count, add/remove whole .stat divs with NEW unique
-             numbers (STAT_5...) — never duplicate an unfilled numbered tile. -->
-        <div class="stat accent">
-          <div class="num">{{STAT_1_NUM}}</div>
-          <div class="lbl">{{STAT_1_LABEL}}</div>
-        </div>
-        <div class="stat">
-          <div class="num">{{STAT_2_NUM}}</div>
-          <div class="lbl">{{STAT_2_LABEL}}</div>
-        </div>
-        <div class="stat">
-          <div class="num">{{STAT_3_NUM}}</div>
-          <div class="lbl">{{STAT_3_LABEL}}</div>
-        </div>
-        <div class="stat">
-          <div class="num">{{STAT_4_NUM}}</div>
-          <div class="lbl">{{STAT_4_LABEL}}</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ DATA TABLE ============ -->
-    <section>
-      <h2>{{TABLE_HEADING}}</h2>
-      <table>
-        <caption class="sr-caption">{{TABLE_HEADING}}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{{COL_1}}</th>
-            <th scope="col">{{COL_2}}</th>
-            <th scope="col" class="num">{{COL_3}}</th>
-            <th scope="col" class="num">{{COL_4}}</th>
-            <th scope="col">{{COL_5}}</th>
-            <th scope="col">{{COL_6}}</th>
-            <th scope="col" class="num">{{COL_7}}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <!-- The ROWS token below is replaced ONCE, in the same single
-               top-level substitution pass as every other token, with the
-               concatenation of independently pre-rendered row fragments.
-               Build each fragment separately (one per server), inlining that
-               server's ALREADY-ESCAPED values into this shape:
-
-               <tr>
-                 <td>device_name</td>
-                 <td>ip_address</td>
-                 <td class="num">total_tls_sessions</td>
-                 <td class="num">total_pqc_sessions</td>
-                 <td>tls_versions</td>
-                 <td><span class="pill CLASS">LABEL</span></td>
-                 <td class="num">unique_clients_pqc_observed</td>
-               </tr>
-
-               Column 6 is the status pill: THREE classes, FOUR states.
-                 class "pill yes"  -> Observed (ML-KEM)      standardized, FIPS 203
-                 class "pill warn" -> Observed (pre-standard Kyber)
-                 class "pill warn" -> Advertised PQC, classical negotiated
-                 class "pill no"   -> None observed
-               Pre-standard Kyber is a positive WITH an open work item — its
-               codepoint is being retired — so it must NOT render as "yes".
-               post_quantum_kex counts it identically to ML-KEM, so the split
-               comes from the key_agreement group names, not the counter. If
-               those came back empty, label the row "Observed (variant
-               unresolved)" as "warn" rather than guessing a variant.
-               The Step-5 state is "advertised PQC, classical negotiated" — NOT
-               "declined": supported_groups is an advertisement, not a key
-               share (RFC 8446 4.2.8). A host can hold MORE THAN ONE state at
-               once; the pill shows the highest-confidence positive. NOTE this
-               reduced 7-column view has a version cell (col 5) but NO group
-               cell, so on its own it cannot show a secondary key-agreement
-               state — the full record (the pqc_status booleans + pqc_groups)
-               lives in the CSV, and if the HTML itself must show the
-               ML-KEM-vs-Kyber split, add a pqc_groups column and matching
-               header (see reference/output.md). The pill must never be the
-               only place any state is recorded.
-               Never leave a hard-coded positive class on a negative row.
-
-               Column 7 is numeric. If a count is unbounded/unavailable, use
-               class "na" on that cell instead of class "num" so prose is not
-               right-aligned in a numeric column.
-
-               The pill class MUST be set per row — it drives the pill color and
-               it is what a skimming reader actually reads. Do NOT duplicate a
-               generic placeholder row and then substitute: every copy would
-               receive identical values. Render fragments first, then replace
-               the ROWS token once. (This comment deliberately avoids the
-               double-brace spelling so a global replace can't fill it.)
-
-               STRIP THIS COMMENT, and the header one, as the last emit step —
-               they ship to the customer otherwise. -->
-          {{ROWS}}
-        </tbody>
-      </table>
-    </section>
-
-    <!-- ============ NARRATIVE / FINDINGS ============ -->
-    <section class="narrative">
-      <h2>Findings</h2>
-      <div class="callout">{{NARRATIVE_CALLOUT}}</div>
-      <p>{{NARRATIVE_INTRO}}</p>
-      <ul>
-        <!-- The NARRATIVE_POINTS token below = concatenation of pre-rendered
-             <li>escaped finding text</li> fragments, one per finding,
-             built in STAGE 1 and substituted once in STAGE 2. -->
-        {{NARRATIVE_POINTS}}
-      </ul>
-    </section>
-
-  </main>
-
-  <!-- ============ FOOTER ============ -->
-  <footer>
-    <span>{{COMPANY_NAME}}</span>
-    <span>{{CONFIDENTIALITY}} · {{REPORT_DATE}}</span>
-  </footer>
-
+<main>
+<header>
+  <p class="scope">{{scope}}</p>
+  <h1>{{title}}</h1>
+  <p class="lede">{{headline}}</p>
+  {{hero}}
+  <dl class="windows">{{windows}}</dl>
+  <div class="actions">{{downloads}}</div>
+  <small id="download-status" role="status"></small>
+</header>
+<div class="content">
+  <nav aria-label="Table of contents">{{nav}}</nav>
+  {{sections}}
 </div>
+</main>
+<script>
+  document.addEventListener("click", event => {
+    const pick = event.target.closest("button[data-pick]");
+    if (pick) {
+      const chart = pick.closest(".pick-chart");
+      for (const item of chart.querySelectorAll(".readout [data-pick]")) item.hidden = item.dataset.pick !== pick.dataset.pick;
+      for (const key of chart.querySelectorAll(".pick-keys button")) key.setAttribute("aria-pressed", key.dataset.pick === pick.dataset.pick);
+      return;
+    }
+    const trigger = event.target.closest("button[data-breakdown]");
+    if (trigger) {
+      const popup = document.getElementById(trigger.dataset.breakdown);
+      const item = event.target.closest("[data-row]");
+      popup.querySelector('[aria-current="true"]')?.removeAttribute("aria-current");
+      if (item) {
+        const row = document.getElementById(item.dataset.row);
+        row.setAttribute("aria-current", "true");
+        popup.setAttribute("aria-describedby", row.id);
+      } else {
+        popup.removeAttribute("aria-describedby");
+      }
+      popup.showModal();
+      return;
+    }
+    const dialog = event.target;
+    if (dialog instanceof HTMLDialogElement && dialog.open) {
+      const rect = dialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+    }
+  });
+  const openedForPrint = new Set();
+  window.addEventListener("beforeprint", () => {
+    for (const group of document.querySelectorAll("details:not([open])")) {
+      group.open = true;
+      openedForPrint.add(group);
+    }
+  });
+  window.addEventListener("afterprint", () => {
+    for (const group of openedForPrint) group.open = false;
+    openedForPrint.clear();
+  });
+  // Browsers download the embedded bytes directly. A sandboxed viewer can supply a downloads capability instead.
+  if (typeof window.claude?.use === "function") {
+    const links = [...document.querySelectorAll("a[download]")];
+    const status = document.getElementById("download-status");
+    const downloads = Promise.resolve().then(() => window.claude.use("downloads")).catch(() => null);
+    downloads.then(api => {
+      if (!api && links.length) {
+        for (const link of links) link.hidden = true;
+        status.textContent = "CSV downloads are unavailable in this viewer.";
+      }
+    });
+    for (const link of links) {
+      link.addEventListener("click", async event => {
+        event.preventDefault();
+        const api = await downloads;
+        if (!api) return;
+        status.textContent = "";
+        try {
+          const data = Uint8Array.from(atob(link.href.split(",")[1]), c => c.charCodeAt(0));
+          await api.save({filename:link.download, data});
+        } catch (error) {
+          if (error?.code !== "declined") status.textContent = "The CSV could not be saved in this viewer.";
+        }
+      });
+    }
+  }
+</script>
 </body>
 </html>
